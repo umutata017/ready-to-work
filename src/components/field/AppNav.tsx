@@ -1,0 +1,274 @@
+import { Link, useRouterState } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  Briefcase,
+  CalendarDays,
+  ClipboardList,
+  Home,
+  Package,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
+import { openPartOrders, technicianName } from "@/data/jobs";
+import { cn } from "@/lib/utils";
+import { useTechnician } from "@/state/technician";
+import { BrandMark } from "./BrandMark";
+
+/** Top-level screens reachable from the bar. */
+export type NavPath =
+  | "/"
+  | "/planning"
+  | "/parts"
+  | "/account"
+  | "/supervisor"
+  | "/supervisor/planning"
+  | "/supervisor/parts"
+  | "/supervisor/reports"
+  | "/supervisor/account";
+
+export type NavItem = {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  /** A screen to go to, or an action (used for the sections inside a job). */
+  to?: NavPath;
+  onSelect?: () => void;
+  active?: boolean;
+  /** Small count on the icon. "attention" (yellow) means someone needs to act. */
+  badge?: number;
+  badgeTone?: "attention" | "neutral";
+};
+
+/** The leading "Back" entry on detail screens. */
+export type NavBack = { label: string; to: NavPath };
+
+export function isSupervisorPath(pathname: string): boolean {
+  return pathname === "/supervisor" || pathname.startsWith("/supervisor/");
+}
+
+/** Technician tabs: Today · Planning · Parts · Account, with counts of what needs attention. */
+export function useTechnicianNav(): NavItem[] {
+  const { jobs, technicianId, openUpdate } = useTechnician();
+  const mine = jobs.filter((job) => job.technicianId === technicianId && !job.cancellation);
+  const unseenUpdates = mine.filter((job) => openUpdate(job)).length;
+  const openOrders = mine.flatMap((job) => openPartOrders(job)).length;
+  return [
+    { key: "today", label: "Today", icon: Home, to: "/", badge: unseenUpdates, badgeTone: "attention" },
+    { key: "planning", label: "Planning", icon: CalendarDays, to: "/planning" },
+    { key: "parts", label: "Parts", icon: Package, to: "/parts", badge: openOrders, badgeTone: "neutral" },
+    { key: "account", label: "Account", icon: UserRound, to: "/account" },
+  ];
+}
+
+/** Supervisor tabs: Jobs · Planning · Parts · Reports · Account. */
+export function useSupervisorNav(): NavItem[] {
+  const { jobs, reports } = useTechnician();
+  const toOrder = jobs
+    .filter((job) => !job.cancellation)
+    .flatMap((job) => job.parts ?? [])
+    .filter((order) => order.status === "requested").length;
+  const toReview = reports.filter((report) => report.status === "submitted").length;
+  return [
+    { key: "jobs", label: "Jobs", icon: Briefcase, to: "/supervisor" },
+    { key: "planning", label: "Planning", icon: CalendarDays, to: "/supervisor/planning" },
+    { key: "parts", label: "Parts", icon: Package, to: "/supervisor/parts", badge: toOrder, badgeTone: "attention" },
+    { key: "reports", label: "Reports", icon: ClipboardList, to: "/supervisor/reports", badge: toReview, badgeTone: "attention" },
+    { key: "account", label: "Account", icon: UserRound, to: "/supervisor/account" },
+  ];
+}
+
+function Badge({
+  count,
+  tone = "attention",
+}: {
+  count?: number | undefined;
+  tone?: NavItem["badgeTone"] | undefined;
+}) {
+  if (!count) return null;
+  return (
+    <span
+      className={cn(
+        "absolute -right-1 -top-1.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full px-1 text-[10px] font-bold leading-none ring-2 ring-card",
+        tone === "attention" ? "bg-change text-white" : "bg-foreground text-background",
+      )}
+      aria-label={`${count} ${tone === "attention" ? "need attention" : "open"}`}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+function useIsActive() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  return (item: NavItem) => item.active ?? (item.to !== undefined && pathname === item.to);
+}
+
+/** Bottom bar on phones. */
+export function NavBottomBar({ items, back }: { items: NavItem[]; back?: NavBack | undefined }) {
+  const isActive = useIsActive();
+  const columns = items.length + (back ? 1 : 0);
+  return (
+    <nav
+      aria-label="Main"
+      className="bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-bar backdrop-blur-md lg:hidden"
+    >
+      <ul className="mx-auto grid max-w-3xl" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        {back && (
+          <li className="border-r border-border">
+            <Link to={back.to} className={barItemClass(false)}>
+              <span className="grid h-7 w-12 place-items-center">
+                <ArrowLeft className="size-[1.375rem]" strokeWidth={1.75} aria-hidden />
+              </span>
+              <span className="truncate">{back.label}</span>
+            </Link>
+          </li>
+        )}
+        {items.map((item) => (
+          <li key={item.key}>
+            <BarItem item={item} active={isActive(item)} />
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+const barItemClass = (active: boolean) =>
+  cn(
+    "flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold tracking-wide transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring/30",
+    active ? "text-brand-ink" : "text-muted-foreground hover:text-foreground",
+  );
+
+function BarItem({ item, active }: { item: NavItem; active: boolean }) {
+  const Icon = item.icon;
+  const content = (
+    <>
+      <span
+        className={cn(
+          "relative grid h-7 w-14 place-items-center rounded-full transition-colors",
+          active && "bg-primary/60",
+        )}
+      >
+        <Icon className="size-[1.375rem]" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+        <Badge count={item.badge} tone={item.badgeTone} />
+      </span>
+      <span className="max-w-full truncate">{item.label}</span>
+    </>
+  );
+  if (item.to) {
+    return (
+      <Link to={item.to} className={barItemClass(active)} aria-current={active ? "page" : undefined}>
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <button type="button" onClick={item.onSelect} className={barItemClass(active)} aria-current={active ? "true" : undefined}>
+      {content}
+    </button>
+  );
+}
+
+/** Left sidebar on laptops: same items, plus the logo and who is signed in. */
+export function NavSidebar({ items, back }: { items: NavItem[]; back?: NavBack | undefined }) {
+  const isActive = useIsActive();
+  const { technicianId } = useTechnician();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const supervisor = isSupervisorPath(pathname);
+  const name = supervisor ? "Supervisor" : technicianName(technicianId);
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-sidebar-border bg-card px-3 pb-4 pt-6 lg:flex">
+      <div className="flex h-10 items-center px-3">
+        <BrandMark className="text-[1.375rem]" />
+      </div>
+      <nav aria-label="Main" className="mt-8 flex-1">
+        <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          {back ? "This job" : "Menu"}
+        </p>
+        {back && (
+          <Link
+            to={back.to}
+            className="mb-3 flex h-10 items-center gap-2.5 rounded-lg px-3 text-sm font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+          >
+            <ArrowLeft className="size-5" aria-hidden />
+            {back.label}
+          </Link>
+        )}
+        <ul className="space-y-0.5">
+          {items.map((item) => {
+            const active = isActive(item);
+            const Icon = item.icon;
+            const className = cn(
+              "relative flex h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+              active
+                ? "bg-sidebar-accent text-brand-ink before:absolute before:inset-y-2 before:-left-3 before:w-1 before:rounded-r-full before:bg-brand-ink"
+                : "text-muted-foreground hover:bg-sidebar-accent/70 hover:text-foreground",
+            );
+            const content = (
+              <>
+                <Icon className="size-[1.125rem] shrink-0" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+                <span className="flex-1 truncate">{item.label}</span>
+                {item.badge ? (
+                  <span
+                    className={cn(
+                      "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold",
+                      item.badgeTone === "neutral" ? "bg-muted text-foreground" : "bg-change text-white",
+                    )}
+                  >
+                    {item.badge}
+                  </span>
+                ) : null}
+              </>
+            );
+            return (
+              <li key={item.key}>
+                {item.to ? (
+                  <Link to={item.to} className={className} aria-current={active ? "page" : undefined}>
+                    {content}
+                  </Link>
+                ) : (
+                  <button type="button" onClick={item.onSelect} className={className} aria-current={active ? "true" : undefined}>
+                    {content}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+      <Link
+        to={supervisor ? "/supervisor/account" : "/account"}
+        className="flex items-center gap-3 rounded-xl border border-sidebar-border p-2.5 transition-colors hover:bg-sidebar-accent"
+      >
+        <Avatar name={name} />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold">{name}</span>
+          <span className="block text-xs font-medium text-muted-foreground">
+            {supervisor ? "Planning & office" : "Field technician"}
+          </span>
+        </span>
+      </Link>
+    </aside>
+  );
+}
+
+export function Avatar({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
+  const initials = name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid shrink-0 place-items-center rounded-full bg-brand font-semibold text-foreground ring-1 ring-inset ring-input",
+        size === "lg" ? "size-14 text-lg" : "size-9 text-xs",
+      )}
+    >
+      {initials}
+    </span>
+  );
+}
+

@@ -1,5 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, ChevronRight, Clock, Hash, MapPin, Package, User, XCircle } from "lucide-react";
+import { ChevronRight, Clock, History, MapPin, Package } from "lucide-react";
+import { useMemo } from "react";
+import { buildActivity, formatActivityTime } from "@/data/activity";
 import {
   CANCEL_REASON_LABELS,
   jobCode,
@@ -7,8 +9,8 @@ import {
   openPartOrders,
   type Job,
 } from "@/data/jobs";
-import type { DisplayStatus, ReportStatus } from "@/data/store";
 import { jobTimeslot } from "@/data/planning";
+import { REPORT_STATUS_LABELS, type DisplayStatus, type JobReport, type ReportStatus } from "@/data/store";
 import { cn } from "@/lib/utils";
 
 export const statusLabel: Record<DisplayStatus, string> = {
@@ -16,97 +18,166 @@ export const statusLabel: Record<DisplayStatus, string> = {
   updated: "Updated",
   "not-started": "Not started",
   ready: "Ready",
+  "in-progress": "In progress",
   done: "Done",
 };
 
+/** Badge colours per status: yellow for updates / not started, green only for ready and done. */
 export const statusStyle: Record<DisplayStatus, string> = {
-  cancelled: "border border-cancel-border bg-card text-cancel-foreground",
-  updated: "border border-change-border bg-change-soft text-change",
-  "not-started": "border border-change-border/60 bg-pending text-change-foreground",
-  ready: "border-2 border-success bg-card text-success",
-  done: "border border-success bg-success text-success-foreground",
+  cancelled: "bg-cancel-surface text-cancel-foreground ring-1 ring-inset ring-cancel-border",
+  updated: "bg-change-soft text-change-foreground ring-1 ring-inset ring-change-border",
+  "not-started": "bg-pending text-change-foreground ring-1 ring-inset ring-change-border/70",
+  ready: "bg-card text-success ring-1 ring-inset ring-success",
+  "in-progress": "bg-accent text-brand-ink ring-1 ring-inset ring-brand-ink/30",
+  done: "bg-success text-success-foreground",
 };
+
+const statusDot: Record<DisplayStatus, string> = {
+  cancelled: "bg-cancel-foreground",
+  updated: "bg-change animate-pulse",
+  "not-started": "bg-change",
+  ready: "bg-success",
+  "in-progress": "bg-brand-ink",
+  done: "bg-success-foreground",
+};
+
+/** Small pill with a coloured dot: "● Ready". */
+export function StatusBadge({ status, className }: { status: DisplayStatus; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold leading-none",
+        statusStyle[status],
+        className,
+      )}
+    >
+      <span className={cn("size-1.5 rounded-full", statusDot[status])} aria-hidden />
+      {statusLabel[status]}
+    </span>
+  );
+}
 
 export function JobCard({
   job,
   status,
   reportStatus,
+  report,
   detailPath = "/job/$jobId",
 }: {
   job: Job;
   status: DisplayStatus;
-  reportStatus?: ReportStatus;
+  reportStatus?: ReportStatus | undefined;
+  /** Used for the "latest activity" line, so report events count too. */
+  report?: JobReport | undefined;
   detailPath?: "/job/$jobId" | "/supervisor/job/$jobId";
 }) {
   const updated = status === "updated";
-  const cancelled = status === "cancelled" && job.cancellation;
+  const cancelled = status === "cancelled" ? job.cancellation : undefined;
+  const supervisor = detailPath === "/supervisor/job/$jobId";
+  const openOrders = job.cancellation ? [] : openPartOrders(job);
+  const toOrder = openOrders.filter((order) => order.status === "requested").length;
+  const footer = openOrders.length > 0 || (supervisor && reportStatus);
+  const latest = useMemo(() => buildActivity(job, report)[0], [job, report]);
+
   return (
     <Link
       to={detailPath}
       params={{ jobId: job.id }}
       className={cn(
-        "block rounded-3xl border-2 p-5 text-foreground transition hover:border-input active:scale-[0.98]",
-        cancelled
-          ? "border-cancel-border bg-cancel-surface hover:border-cancel-border"
-          : updated
-            ? "border-change-border bg-change-surface hover:border-change-border"
-            : "border-border bg-card",
+        "group relative flex flex-col overflow-hidden rounded-2xl border bg-card text-foreground shadow-card transition duration-150 hover:-translate-y-px hover:shadow-raised focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+        cancelled ? "border-cancel-border bg-cancel-surface" : updated ? "border-change-border" : "border-border hover:border-input",
       )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1 font-mono text-sm font-bold tracking-wider text-muted-foreground">
-            <Hash className="size-3.5" aria-hidden />
-            <span aria-label="Job number" title={jobNumberMeaning(job)}>{jobCode(job)}</span>
-          </p>
-          <h2 className="mt-1 font-display text-xl leading-tight">{job.project}</h2>
+      {(updated || cancelled) && (
+        <span
+          aria-hidden
+          className={cn("absolute inset-y-0 left-0 w-1", cancelled ? "bg-cancel-foreground" : "bg-change-border")}
+        />
+      )}
+      <div className="p-5">
+        <div className="flex items-center justify-between gap-3">
+          <span
+            className="font-mono text-xs font-semibold tracking-wide text-muted-foreground"
+            aria-label="Job number"
+            title={jobNumberMeaning(job)}
+          >
+            {jobCode(job)}
+          </span>
+          <StatusBadge status={status} />
         </div>
-        <span className={cn("flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-sm font-bold", statusStyle[status])}>
-          {updated && <AlertTriangle className="size-4" aria-hidden />}
-          {cancelled && <XCircle className="size-4" aria-hidden />}
-          {statusLabel[status]}
-        </span>
-      </div>
-      {cancelled && (
-        <p className="mt-2 text-base font-bold text-cancel-foreground">
-          {CANCEL_REASON_LABELS[cancelled.reason]}
-          {cancelled.note && <span className="block font-semibold">“{cancelled.note}”</span>}
-        </p>
-      )}
-      <div className="mt-3 space-y-1.5 text-base">
-        <p className="flex items-center gap-2 font-semibold"><User className="size-4 shrink-0" />{job.customer}</p>
-        <p className="flex items-center gap-2 font-medium"><MapPin className="size-4 shrink-0" />{job.address}</p>
-        <p className="flex items-center gap-2 font-bold"><Clock className="size-4 shrink-0" />{jobTimeslot(job)}</p>
-      </div>
-      <div className="mt-3 flex items-center justify-between gap-2 text-sm font-bold">
-        <PartsSummary job={job} />
-        <span className="ml-auto flex items-center gap-1">
-          Open job <ChevronRight className="size-4" />
-        </span>
-      </div>
-      {detailPath === "/supervisor/job/$jobId" && (
-        <p className="mt-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-          Report: {reportStatus ?? "none"}
-        </p>
-      )}
-    </Link>
-  );
-}
+        <h2 className={cn("mt-2.5 text-lg font-semibold leading-snug", cancelled && "text-muted-foreground line-through decoration-1")}>
+          {job.project}
+        </h2>
+        <p className="mt-0.5 text-sm font-medium text-muted-foreground">{job.customer}</p>
 
-/** "2 parts to order · 1 on the way" — only shown while orders are open. */
-function PartsSummary({ job }: { job: Job }) {
-  const open = openPartOrders(job);
-  if (open.length === 0 || job.cancellation) return null;
-  const requested = open.filter((order) => order.status === "requested").length;
-  const ordered = open.length - requested;
-  const parts = [
-    requested && `${requested} ${requested === 1 ? "part" : "parts"} to order`,
-    ordered && `${ordered} on the way`,
-  ].filter(Boolean);
-  return (
-    <span className="flex items-center gap-1.5 rounded-full border border-input bg-accent px-3 py-1 text-foreground">
-      <Package className="size-4 shrink-0" aria-hidden />
-      {parts.join(" · ")}
-    </span>
+        {cancelled && (
+          <p className="mt-3 rounded-lg bg-card/70 px-3 py-2 text-sm font-semibold text-cancel-foreground ring-1 ring-inset ring-cancel-border">
+            {CANCEL_REASON_LABELS[cancelled.reason]}
+            {cancelled.note && <span className="mt-0.5 block font-medium">“{cancelled.note}”</span>}
+          </p>
+        )}
+
+        <dl className="mt-4 space-y-2 text-sm">
+          <div className="flex items-center gap-2.5">
+            <dt className="sr-only">Planned for</dt>
+            <Clock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <dd className="font-semibold">{jobTimeslot(job)}</dd>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <dt className="sr-only">Address</dt>
+            <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <dd className="min-w-0 truncate font-medium">{job.address}</dd>
+          </div>
+          {latest && (
+            <div className="flex items-center gap-2.5 text-muted-foreground">
+              <dt className="sr-only">Latest activity</dt>
+              <History className="size-4 shrink-0" aria-hidden />
+              <dd className="min-w-0 truncate font-medium">
+                <span className="text-foreground">{latest.title}</span> · {formatActivityTime(latest.at)}
+              </dd>
+            </div>
+          )}
+        </dl>
+      </div>
+
+      <div
+        className={cn(
+          "mt-auto flex items-center gap-2 px-5 py-3 text-sm",
+          footer ? "border-t border-border bg-secondary/60" : "pt-0",
+        )}
+      >
+        {openOrders.length > 0 && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+              toOrder ? "bg-change-soft text-change-foreground" : "bg-accent text-foreground",
+            )}
+          >
+            <Package className="size-3.5" aria-hidden />
+            {toOrder
+              ? `${toOrder} ${toOrder === 1 ? "part" : "parts"} to order`
+              : `${openOrders.length} on the way`}
+          </span>
+        )}
+        {supervisor && reportStatus && (
+          <span
+            className={cn(
+              "inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold",
+              reportStatus === "submitted"
+                ? "bg-change-soft text-change-foreground"
+                : reportStatus === "reviewed"
+                  ? "bg-card text-success ring-1 ring-inset ring-success"
+                  : "bg-card text-muted-foreground ring-1 ring-inset ring-border",
+            )}
+          >
+            Report: {REPORT_STATUS_LABELS[reportStatus]}
+          </span>
+        )}
+        <span className="ml-auto inline-flex items-center gap-0.5 font-medium text-muted-foreground transition group-hover:text-brand-ink">
+          Open
+          <ChevronRight className="size-4 transition group-hover:translate-x-0.5" aria-hidden />
+        </span>
+      </div>
+    </Link>
   );
 }

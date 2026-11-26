@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { jobs, type Job } from "./jobs";
 import {
+  monthGridDays,
+  groupJobsForList,
   findOverlaps,
   formatSchedule,
   jobTimeslot,
@@ -21,6 +23,15 @@ const planned = (id: string, technicianId: string, date: string, start: string, 
 });
 
 describe("planning helpers", () => {
+  it("builds a month calendar of whole weeks starting on Monday", () => {
+    const days = monthGridDays(new Date(2026, 10, 17)); // November 2026 starts on a Sunday
+    expect(days).toHaveLength(42);
+    expect(days[0]).toEqual(new Date(2026, 9, 26)); // Monday 26 October
+    expect(days[6]).toEqual(new Date(2026, 10, 1));
+    expect(days.at(-1)).toEqual(new Date(2026, 11, 6)); // Sunday 6 December
+    expect(monthGridDays(new Date(2027, 1, 1))).toHaveLength(28); // February 2027: Monday to Sunday, 4 weeks
+  });
+
   it("starts the week on Monday", () => {
     const sunday = new Date(2026, 10, 22, 15); // Sun 22 Nov 2026
     expect(startOfWeek(sunday)).toEqual(new Date(2026, 10, 16)); // Mon 16 Nov
@@ -75,5 +86,31 @@ describe("planning helpers", () => {
     expect(overlaps.has("c")).toBe(false);
     expect(overlaps.has("d")).toBe(false);
     expect(overlaps.has("e")).toBe(false);
+  });
+});
+
+describe("job list sections", () => {
+  const now = new Date(2026, 10, 18, 9);
+  it("puts finished jobs under completed, even when planned later", () => {
+    const doneLater = { ...planned("done-later", "tech-a", "2027-01-11", "07:00", "16:00"), status: "done" as const };
+    const todayJob = planned("today", "tech-a", "2026-11-18", "13:00", "15:00");
+    const nextWeek = planned("next", "tech-a", "2026-11-24", "08:00", "10:00");
+    const overdue = planned("overdue", "tech-a", "2026-11-16", "08:00", "10:00");
+    const groups = groupJobsForList([doneLater, todayJob, nextWeek, overdue], now);
+    expect(groups.completed.map((j) => j.id)).toEqual(["done-later"]);
+    expect(groups.today.map((j) => j.id)).toEqual(["today"]);
+    expect(groups.upcoming.map((j) => j.id)).toEqual(["next"]);
+    expect(groups.earlier.map((j) => j.id)).toEqual(["overdue"]);
+    expect(groups.inProgress).toEqual([]);
+  });
+
+  it("lists started jobs under in progress, unless they are planned today", () => {
+    const started = { ...planned("started", "tech-a", "2026-11-16", "08:00", "10:00"), status: "ready" as const, startedAt: "2026-11-16T07:05:00Z" };
+    const readyOnly = { ...planned("ready", "tech-a", "2026-11-18", "13:00", "15:00"), status: "ready" as const, startedAt: null };
+    const startedToday = { ...planned("started-today", "tech-a", "2026-11-18", "07:00", "09:00"), status: "ready" as const, startedAt: "2026-11-18T06:05:00Z" };
+    const groups = groupJobsForList([started, readyOnly, startedToday], now);
+    expect(groups.inProgress.map((j) => j.id)).toEqual(["started"]);
+    expect(groups.earlier).toEqual([]);
+    expect(groups.today.map((j) => j.id)).toEqual(["started-today", "ready"]);
   });
 });

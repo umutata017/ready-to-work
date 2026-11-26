@@ -1,11 +1,22 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { ArrowLeft, Camera, CheckCircle2, Mic, Plus, Save, Send, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Mic, Plus, Save, Send, Square, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppShell } from "@/components/field/AppShell";
+import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { FieldButton } from "@/components/field/FieldButton";
+import { PhotosPanel } from "@/components/field/PhotosPanel";
 import { FieldLabel, TextArea, TextInput, fieldControlClass } from "@/components/field/inputs";
 import { jobCode, REPORT_PROBLEM_TAGS, technicianName, type Job } from "@/data/jobs";
+import { formatClock } from "@/data/planning";
 import { reportSubmissionReady, type JobReport, type ReportDraftInput } from "@/data/store";
+import {
+  DICTATION_LANGUAGES,
+  appendDictation,
+  saveDictationLanguage,
+  savedDictationLanguage,
+  useDictation,
+  type DictationLanguage,
+} from "@/lib/dictation";
+import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -32,7 +43,10 @@ function draftForJob(job: Job, report?: JobReport): ReportDraftInput {
         .map((item) => ({ name: item.label, used: false, isExtra: false })),
     followUpNeeded: report?.followUpNeeded ?? false,
     followUpText: report?.followUpText ?? "",
-    startedAt: report?.startedAt ?? jobStartTime(job.timeslot),
+    startedAt:
+      report?.startedAt ??
+      (job.startedAt ? formatClock(new Date(job.startedAt)) : undefined) ??
+      (job.schedule ? formatClock(new Date(job.schedule.start)) : jobStartTime(job.timeslot)),
     endedAt: report?.endedAt ?? currentTime(),
   };
 }
@@ -60,7 +74,6 @@ function ReportScreen() {
     getReport,
     saveReportDraft,
     submitReport,
-    uploadReportPhoto,
     deleteReportPhoto,
   } = useTechnician();
   const job = getJob(jobId);
@@ -74,7 +87,6 @@ function ReportScreen() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const saveVersion = useRef(0);
   const autosaveTimer = useRef<number | undefined>(undefined);
-  const photoInput = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (job && form === null && hydrated) setForm(draftForJob(job, report));
@@ -113,8 +125,8 @@ function ReportScreen() {
 
   if (!canEdit) {
     return (
-      <AppShell title="Report" eyebrow={jobCode(job)} bottom={<BackToJob jobId={job.id} />}>
-        <section className="space-y-3 rounded-3xl border border-border bg-card p-5 text-center">
+      <AppShell title="Report" subtitle={job.project} backLink={<BackToJob jobId={job.id} label={jobCode(job)} />}>
+        <section className="space-y-3 rounded-3xl border border-border bg-card shadow-card p-5 text-center">
           <h2 className="font-display text-xl">Report unavailable</h2>
           <p className="text-muted-foreground">Only the assigned technician can complete this report.</p>
         </section>
@@ -125,6 +137,7 @@ function ReportScreen() {
   if (!form) return <AppShell title="Loading report…" eyebrow={jobCode(job)} />;
 
   async function confirmSubmit() {
+    if (!form) return;
     setSubmitConfirm(false);
     if (autosaveTimer.current !== undefined) window.clearTimeout(autosaveTimer.current);
     saveVersion.current += 1;
@@ -169,25 +182,6 @@ function ReportScreen() {
     setExtraMaterial("");
   }
 
-  async function addPhotos(files: FileList | null) {
-    if (!files || !form) return;
-    setPhotoBusy(true);
-    setPhotoError(null);
-    try {
-      const draft = report?.status === "draft" ? report : await saveReportDraft(form);
-      const remaining = 5 - draft.photos.length;
-      if (files.length > remaining) {
-        throw new Error(`You can add ${remaining} more photo${remaining === 1 ? "" : "s"}.`);
-      }
-      for (const file of Array.from(files)) await uploadReportPhoto(draft.id, file);
-    } catch (error) {
-      setPhotoError(error instanceof Error ? error.message : "The photos could not be uploaded.");
-    } finally {
-      setPhotoBusy(false);
-      if (photoInput.current) photoInput.current.value = "";
-    }
-  }
-
   async function removePhoto(photoId: string) {
     setPhotoBusy(true);
     setPhotoError(null);
@@ -201,15 +195,15 @@ function ReportScreen() {
   }
 
   return (
-    <AppShell title="Report" eyebrow={jobCode(job)} wide bottom={<BackToJob jobId={job.id} />}>
+    <AppShell title="Report" subtitle={job.project} wide backLink={<BackToJob jobId={job.id} label={jobCode(job)} />}>
       {submittedReport && (
-        <section className="flex items-center gap-3 rounded-2xl border-2 border-success bg-card p-4" aria-live="polite">
+        <section className="flex items-center gap-3 rounded-2xl border border-success bg-card p-4" aria-live="polite">
           <CheckCircle2 className="size-6 shrink-0 text-success" />
           <p className="font-bold">Report submitted. This job is now marked done.</p>
         </section>
       )}
-      <section className="grid gap-3 rounded-3xl border border-border bg-card p-5 sm:grid-cols-3">
-        <Info label="Job" value={`${job.id} · ${job.project}`} />
+      <section className="grid gap-3 rounded-3xl border border-border bg-card shadow-card p-5 sm:grid-cols-3">
+        <Info label="Job" value={`${jobCode(job)} · ${job.project}`} />
         <Info label="Technician" value={technicianName(job.technicianId)} />
         <Info label="Date" value={dateLabel} />
       </section>
@@ -222,9 +216,11 @@ function ReportScreen() {
             onChange={(event) => updateForm((current) => ({ ...current, notes: event.target.value }))}
             placeholder="Describe the work completed"
           />
-          <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Mic className="size-4" /> Tip: tap the microphone on your keyboard to dictate.
-          </p>
+          {!readOnly && (
+            <DictateButton
+              onText={(text) => updateForm((current) => ({ ...current, notes: appendDictation(current.notes, text) }))}
+            />
+          )}
         </section>
 
         <section className="space-y-3">
@@ -259,7 +255,7 @@ function ReportScreen() {
         <section className="space-y-3">
           <FieldLabel>Materials used</FieldLabel>
           {form.materials.map((material, index) => (
-            <div key={`${material.name}-${index}`} className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
+            <div key={`${material.name}-${index}`} className="flex items-center gap-3 rounded-2xl border border-border bg-card shadow-card p-3">
               <span className="min-w-0 flex-1 font-semibold">{material.name}</span>
               <button
                 type="button"
@@ -305,12 +301,9 @@ function ReportScreen() {
           </div>
         </section>
 
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-3">
-            <FieldLabel>Photos</FieldLabel>
-            <span className="text-sm font-bold text-muted-foreground">{photos.length}/5</span>
-          </div>
-          {photos.length > 0 && (
+        {photos.length > 0 && (
+          <section className="space-y-3">
+            <FieldLabel>Photos added to this report</FieldLabel>
             <div className="grid grid-cols-3 gap-2">
               {photos.map((photo) => (
                 <div key={photo.id} className="relative aspect-square overflow-hidden rounded-2xl border border-border bg-muted">
@@ -329,35 +322,18 @@ function ReportScreen() {
                 </div>
               ))}
             </div>
-          )}
-          {!readOnly && photos.length < 5 && (
-            <>
-              <input
-                ref={photoInput}
-                className="hidden"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                multiple
-                onChange={(event) => void addPhotos(event.target.files)}
-              />
-              <FieldButton
-                type="button"
-                variant="tile"
-                className="flex-row"
-                onClick={() => photoInput.current?.click()}
-                disabled={photoBusy}
-              >
-                <Camera className="size-5" /> {photoBusy ? "Uploading…" : "Add photo"}
-              </FieldButton>
-            </>
-          )}
-          {photoError && <p className="text-sm font-bold text-destructive">{photoError}</p>}
-          <p className="text-sm text-muted-foreground">Photos are resized before upload. Maximum five.</p>
-        </section>
+            {photoError && <p className="text-sm font-bold text-destructive">{photoError}</p>}
+          </section>
+        )}
+      </fieldset>
+
+      {/* One place for photos: the job’s photo gallery, also visible to the supervisor under Files. */}
+      <PhotosPanel job={job} role="technician" />
+
+      <fieldset disabled={readOnly} className="space-y-6 disabled:opacity-100">
 
         <section className="space-y-3">
-          <label className="flex min-h-tap items-center gap-3 rounded-2xl border border-border bg-card p-4">
+          <label className="flex min-h-tap items-center gap-3 rounded-2xl border border-border bg-card shadow-card p-4">
             <input
               type="checkbox"
               className="size-6 accent-success"
@@ -398,7 +374,7 @@ function ReportScreen() {
           </label>
         </section>
 
-        <label className="flex min-h-tap items-center gap-3 rounded-2xl border border-border bg-card p-4">
+        <label className="flex min-h-tap items-center gap-3 rounded-2xl border border-border bg-card shadow-card p-4">
           <input
             type="checkbox"
             className="size-6 accent-success"
@@ -418,7 +394,7 @@ function ReportScreen() {
       ) : (
         <section className="space-y-3">
           {submitConfirm && (
-            <div className="space-y-3 rounded-2xl border-2 border-change-border bg-change-surface p-4">
+            <div className="space-y-3 rounded-2xl border border-change-border bg-change-surface p-4">
               <p className="font-bold">Submit this report and mark the job done?</p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <FieldButton variant="success" onClick={() => void confirmSubmit()}>
@@ -434,7 +410,7 @@ function ReportScreen() {
             <button type="button" className="inline-flex min-h-10 items-center gap-2 text-sm font-bold text-muted-foreground" onClick={() => void saveDraft()}>
               <Save className="size-4" /> Save draft
             </button>
-            <span className="text-sm font-semibold text-muted-foreground" aria-live="polite">
+            <span className="text-sm font-medium text-muted-foreground" aria-live="polite">
               {saveState === "saving" && "Saving…"}
               {saveState === "saved" && "Saved"}
               {saveState === "error" && "Not saved, retry"}
@@ -449,6 +425,72 @@ function ReportScreen() {
   );
 }
 
+/** Big record button: speak the report, the words are added to the notes. */
+function DictateButton({ onText }: { onText: (text: string) => void }) {
+  const [language, setLanguage] = useState<DictationLanguage>("en-GB");
+  useEffect(() => setLanguage(savedDictationLanguage()), []);
+  const { support, listening, interim, error, start, stop } = useDictation(onText, language);
+  if (support === "unsupported") {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Mic className="size-4 shrink-0" /> Voice recording is not available in this browser. Use Chrome on Android or
+        Safari on iPhone.
+      </p>
+    );
+  }
+  if (support === "insecure") {
+    return (
+      <p className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Mic className="size-4 shrink-0" /> Voice recording needs a secure (https) connection. It works in the online
+        version of the app.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2" aria-live="polite">
+      <div className="flex items-center gap-2 text-sm">
+        <span className="font-medium text-muted-foreground">Speak in</span>
+        <div role="radiogroup" aria-label="Recording language" className="inline-flex rounded-lg border border-border bg-card p-0.5">
+          {DICTATION_LANGUAGES.map((option) => (
+            <button
+              key={option.code}
+              type="button"
+              role="radio"
+              aria-checked={language === option.code}
+              disabled={listening}
+              onClick={() => {
+                setLanguage(option.code);
+                saveDictationLanguage(option.code);
+              }}
+              className={cn(
+                "min-h-9 rounded-md px-3 font-semibold transition disabled:opacity-60",
+                language === option.code ? "bg-brand-ink text-white" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <FieldButton
+        type="button"
+        variant={listening ? "danger" : "tile"}
+        className="min-h-tap flex-row text-base"
+        onClick={listening ? stop : start}
+      >
+        {listening ? <Square className="size-5 animate-pulse fill-current" /> : <Mic className="size-5" />}
+        {listening ? "Stop recording" : "Record report"}
+      </FieldButton>
+      {listening && (
+        <p className="rounded-xl bg-accent px-3 py-2 text-sm font-medium">
+          <span className="font-semibold text-brand-ink">Listening…</span> {interim || "Speak now. Your words are added to the notes."}
+        </p>
+      )}
+      {error && <p className="text-sm font-semibold text-cancel-foreground">{error}</p>}
+    </div>
+  );
+}
+
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div>
@@ -458,12 +500,10 @@ function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-function BackToJob({ jobId }: { jobId: string }) {
+function BackToJob({ jobId, label }: { jobId: string; label: string }) {
   return (
-    <FieldButton asChild variant="tile" className="min-h-tap flex-row text-base">
-      <Link to="/job/$jobId" params={{ jobId }}>
-        <ArrowLeft className="size-6" /> Back to job
-      </Link>
-    </FieldButton>
+    <Link to="/job/$jobId" params={{ jobId }} className={headerBackClass}>
+      <ArrowLeft className="size-5" /> {label}
+    </Link>
   );
 }

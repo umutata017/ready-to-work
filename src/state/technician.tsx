@@ -31,6 +31,7 @@ import {
   updateWorkspaceAvailability,
   reassignJob as storeReassignJob,
   resetDemoData as storeResetDemoData,
+  startJob as storeStartJob,
   type JobChanges,
   type NewJobInput,
   type NewPartOrderInput,
@@ -39,10 +40,14 @@ import {
 } from "@/data/store";
 
 const DEFAULT_TECHNICIAN_ID = "tech-a";
+const TECHNICIAN_KEY = "advantiq.technicianId";
+
+export type Connection = "online" | "offline" | "reconnecting";
 
 type TechnicianContextValue = {
   hydrated: boolean;
   backendError: string | null;
+  connection: Connection;
   retry: () => void;
   technicianId: string;
   setTechnicianId: (id: string) => void;
@@ -60,6 +65,8 @@ type TechnicianContextValue = {
   ) => Promise<void>;
   updateWorkspaceAvailability: (jobId: string, available: boolean) => Promise<void>;
   markJobReady: (jobId: string) => Promise<void>;
+  /** "Start work" after the ready check; records the start time. */
+  startJob: (jobId: string) => Promise<void>;
   createJob: (input: NewJobInput) => Promise<Job>;
   editJob: (
     id: string,
@@ -103,6 +110,19 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
   // camera, switching apps, losing signal) keep the current data on screen
   // instead of replacing the app with "Backend unavailable".
   const loadedOnce = useRef(false);
+  const reportsLoadedOnce = useRef(false);
+  // "offline": the device has no network; "reconnecting": it has, but Supabase did not answer.
+  const [connection, setConnection] = useState<Connection>("online");
+
+  // Remember which technician this device was showing, so a reload keeps it.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(TECHNICIAN_KEY);
+      if (saved && technicians.some((technician) => technician.id === saved)) setTechnicianId(saved);
+    } catch {
+      // Storage unavailable: start with the default technician.
+    }
+  }, []);
 
   async function loadJobs() {
     if (!supabaseConfigured) {
@@ -119,10 +139,15 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       if (version !== loadVersion.current) return;
       setJobs(nextJobs);
       setBackendError(null);
+      setConnection("online");
       loadedOnce.current = true;
     } catch (error) {
       if (version !== loadVersion.current) return;
-      if (loadedOnce.current) return; // keep showing the last data; the next reload catches up
+      if (loadedOnce.current) {
+        // Keep showing the last data; the next reload catches up.
+        setConnection(navigator.onLine === false ? "offline" : "reconnecting");
+        return;
+      }
       setBackendError(
         error instanceof Error ? error.message : "The Supabase backend could not be reached.",
       );
@@ -135,7 +160,10 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
     if (!supabaseConfigured) return;
     try {
       setReports(await getReports());
+      reportsLoadedOnce.current = true;
     } catch (error) {
+      // Same as jobs: once loaded, a short drop keeps the last reports on screen.
+      if (reportsLoadedOnce.current) return;
       setBackendError(
         error instanceof Error ? error.message : "The report data could not be loaded.",
       );
@@ -211,22 +239,37 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       void loadJobs();
       void loadReports();
     };
+    const wentOffline = () => setConnection("offline");
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("online", refresh);
+    window.addEventListener("offline", wentOffline);
+    if (navigator.onLine === false) wentOffline();
     return () => {
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", wentOffline);
       void supabase.removeChannel(channel);
     };
   }, []);
+
+  /**
+   * A failed save. Before anything has loaded the backend is really unreachable, so show the
+   * full-screen error; afterwards keep the screen and show the connection bar instead.
+   */
+  function reportFailure(error: unknown, fallback: string) {
+    if (loadedOnce.current) {
+      setConnection(navigator.onLine === false ? "offline" : "reconnecting");
+      return;
+    }
+    setBackendError(error instanceof Error ? error.message : fallback);
+  }
 
   async function runMutation(mutation: () => Promise<void>) {
     try {
       await mutation();
       await loadJobs();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The Supabase request failed.";
-      setBackendError(message);
+      reportFailure(error, "The Supabase request failed.");
       throw error;
     }
   }
@@ -237,7 +280,7 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       await loadReports();
       return result;
     } catch (error) {
-      setBackendError(error instanceof Error ? error.message : "The report request failed.");
+      reportFailure(error, "The report request failed.");
       throw error;
     }
   }
@@ -245,10 +288,20 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
   const value: TechnicianContextValue = {
     hydrated,
     backendError,
-    retry: () => void loadJobs(),
+    connection,
+    retry: () => {
+      void loadJobs();
+      void loadReports();
+    },
     technicianId,
     setTechnicianId: (id) => {
-      if (technicians.some((technician) => technician.id === id)) setTechnicianId(id);
+      if (!technicians.some((technician) => technician.id === id)) return;
+      setTechnicianId(id);
+      try {
+        localStorage.setItem(TECHNICIAN_KEY, id);
+      } catch {
+        // Not remembered in private mode; the switch still works for this visit.
+      }
     },
     jobs,
     reports,
@@ -256,19 +309,20 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
     getReport: (jobId) => reports.find((report) => report.jobId === jobId),
     isUpdateSeen: (job) => openEntries(job).length === 0,
     openUpdate: (job) => latestOpenEntry(job),
-    markUpdateSeen: (jobId) => runMutation(() => markJobUpdatesSeen(jobId)),
+    markUpdateSeen: (jobId) => runMutation(() => markJobUpdatesSeen(jobId, technicianId)),
     updateRequiredItem: (jobId, itemId, status) =>
       runMutation(() => updateRequiredItem(jobId, itemId, status)),
     updateWorkspaceAvailability: (jobId, available) =>
       runMutation(() => updateWorkspaceAvailability(jobId, available)),
-    markJobReady: (jobId) => runMutation(() => markJobReady(jobId)),
+    markJobReady: (jobId) => runMutation(() => markJobReady(jobId, technicianId)),
+    startJob: (jobId) => runMutation(() => storeStartJob(jobId, technicianId)),
     createJob: async (input) => {
       try {
         const created = await storeCreateJob(input);
         await loadJobs();
         return created;
       } catch (error) {
-        setBackendError(error instanceof Error ? error.message : "The Supabase request failed.");
+        reportFailure(error, "The Supabase request failed.");
         throw error;
       }
     },

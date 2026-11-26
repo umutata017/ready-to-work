@@ -73,7 +73,7 @@ export function JobForm({
           </legend>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
             <label className="col-span-2 min-w-0 sm:col-span-1">
-              <span className="sr-only">Date</span>
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">Date</span>
               <TextInput
                 type="date"
                 required
@@ -85,7 +85,7 @@ export function JobForm({
               />
             </label>
             <label className="min-w-0">
-              <span className="mb-1 block text-sm font-bold text-muted-foreground">From</span>
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">From</span>
               <TextInput
                 type="time"
                 required
@@ -97,7 +97,7 @@ export function JobForm({
               />
             </label>
             <label className="min-w-0">
-              <span className="mb-1 block text-sm font-bold text-muted-foreground">Until</span>
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">Until</span>
               <TextInput
                 type="time"
                 required
@@ -159,7 +159,7 @@ export function JobForm({
       {error && (
         <p
           role="alert"
-          className="rounded-2xl border-2 border-destructive/40 bg-destructive/5 p-4 font-semibold text-destructive"
+          className="rounded-2xl border border-destructive/40 bg-destructive/5 p-4 font-semibold text-destructive"
         >
           {error}
         </p>

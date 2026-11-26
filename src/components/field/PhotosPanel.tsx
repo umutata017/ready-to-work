@@ -46,12 +46,12 @@ export function PhotosPanel({ job, role }: { job: Job; role: "technician" | "sup
 
   return (
     <section aria-label="Photos" className="space-y-3">
-      <h2 className="text-sm font-extrabold uppercase tracking-widest text-muted-foreground">
+      <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
         Photos{photos.length > 0 && ` · ${photos.length}`}
       </h2>
 
       {photos.length === 0 ? (
-        <p className="rounded-2xl border border-border bg-card px-4 py-3 font-semibold text-muted-foreground">
+        <p className="rounded-2xl border border-border bg-card shadow-card px-4 py-3 font-medium text-muted-foreground">
           No photos yet.
         </p>
       ) : (

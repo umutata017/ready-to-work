@@ -16,17 +16,26 @@ export function RemoveJobPanel({ jobId }: { jobId: string }) {
 
   if (!open) {
     return (
-      <FieldButton variant="danger" onClick={() => setOpen(true)}>
-        <Trash2 className="size-6" />
-        Remove job
-      </FieldButton>
+      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm font-medium text-muted-foreground">
+          Cancel this job. The technician keeps seeing it, marked as cancelled with your reason.
+        </p>
+        <FieldButton
+          variant="tile"
+          onClick={() => setOpen(true)}
+          className="min-h-11 shrink-0 flex-row border-cancel-border text-cancel-foreground hover:bg-cancel-surface sm:w-auto"
+        >
+          <Trash2 className="size-4" />
+          Remove job
+        </FieldButton>
+      </div>
     );
   }
 
   return (
     <form
       aria-label="Remove job"
-      className="space-y-4 rounded-3xl border-2 border-cancel-border bg-cancel-surface p-5"
+      className="space-y-4 rounded-3xl border border-cancel-border bg-cancel-surface p-5"
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);

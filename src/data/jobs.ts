@@ -15,6 +15,7 @@ export type UpdateKind =
   | "reassigned"
   | "edited"
   | "ready"
+  | "started"
   | "cancelled";
 export type CancelReason = "resident" | "supervisor";
 export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
@@ -33,6 +34,8 @@ export type UpdateEntry = {
   message?: string | undefined;
   notify: boolean; // whether the technician gets a banner for this update
   seenAt?: string | undefined; // set when the technician taps "Seen"
+  actor?: string | undefined; // technician id or "supervisor"; missing on older rows
+  seenBy?: string | undefined; // technician id that marked the update as seen
 };
 export type PartOrderStatus = "requested" | "ordered" | "delivered" | "cancelled";
 export const PART_ORDER_STATUS_LABELS: Record<PartOrderStatus, string> = {
@@ -91,6 +94,11 @@ export type Job = {
   parts?: PartOrder[] | undefined; // empty until the part-orders migration is applied
   files?: JobFile[] | undefined; // empty until the job-files migration is applied
   cancellation?: Cancellation | undefined; // set when a supervisor removes the job
+  /**
+   * When the technician tapped "Start work". null = not started yet;
+   * undefined = the job-start migration is not applied, so the start step is skipped.
+   */
+  startedAt?: string | null | undefined;
 };
 export type Technician = { id: string; name: string };
 
@@ -120,6 +128,11 @@ export function openPartOrders(job: Pick<Job, "parts">): PartOrder[] {
 /** Who asked for the part, in words. */
 export function requesterName(requestedBy: string): string {
   return requestedBy === "supervisor" ? "Supervisor" : technicianName(requestedBy);
+}
+
+/** The person behind a history entry, or undefined when the row does not say. */
+export function actorName(actor: string | undefined): string | undefined {
+  return actor ? requesterName(actor) : undefined;
 }
 
 /** Plain-language meaning of the job code, e.g. "42nd job of 2026". */

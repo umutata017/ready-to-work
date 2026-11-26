@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { BellRing, ChevronRight } from "lucide-react";
-import type { Job } from "@/data/jobs";
+import { jobCode, type Job } from "@/data/jobs";
 
 /** Home-screen banner shown when the selected technician has a job with an unseen update. */
 export function UpdateBanner({ job }: { job: Job }) {
@@ -8,17 +8,21 @@ export function UpdateBanner({ job }: { job: Job }) {
     <Link
       to="/job/$jobId"
       params={{ jobId: job.id }}
-      className="flex items-center gap-4 rounded-3xl border-2 border-change-border bg-change-surface p-5 text-foreground transition active:scale-[0.98]"
+      className="group relative flex items-center gap-3 overflow-hidden rounded-2xl border border-change-border bg-change-surface py-3 pl-4 pr-3 text-foreground shadow-card transition hover:shadow-raised focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/30"
       aria-live="polite"
     >
-      <span className="grid size-12 shrink-0 place-items-center rounded-full bg-change-soft text-change">
-        <BellRing className="size-6" />
+      <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-change" />
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-change-fill text-change-foreground">
+        <BellRing className="size-[1.125rem]" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-extrabold uppercase tracking-widest text-change-foreground">Job updated</span>
-        <span className="block truncate text-lg font-bold">{job.project} — tap to see what changed</span>
+        <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-change-foreground">
+          Job updated · {jobCode(job)}
+        </span>
+        <span className="mt-0.5 block truncate font-semibold">{job.project}</span>
+        <span className="hidden text-sm font-medium text-muted-foreground sm:block">Open the job to see what changed</span>
       </span>
-      <ChevronRight className="size-6 shrink-0" />
+      <ChevronRight className="size-5 shrink-0 text-change-foreground transition group-hover:translate-x-0.5" />
     </Link>
   );
 }

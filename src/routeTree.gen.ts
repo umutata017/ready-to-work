@@ -10,12 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccountRouteImport } from './routes/account'
 import { Route as LandingRouteImport } from './routes/landing'
+import { Route as PartsRouteImport } from './routes/parts'
 import { Route as PlanningRouteImport } from './routes/planning'
 import { Route as JobJobIdRouteImport } from './routes/job.$jobId'
 import { Route as SupervisorIndexRouteImport } from './routes/supervisor.index'
+import { Route as SupervisorAccountRouteImport } from './routes/supervisor.account'
 import { Route as SupervisorNewRouteImport } from './routes/supervisor.new'
+import { Route as SupervisorPartsRouteImport } from './routes/supervisor.parts'
 import { Route as SupervisorPlanningRouteImport } from './routes/supervisor.planning'
+import { Route as SupervisorReportsRouteImport } from './routes/supervisor.reports'
 import { Route as JobJobIdReadyCheckRouteImport } from './routes/job.$jobId_.ready-check'
 import { Route as JobJobIdReportRouteImport } from './routes/job.$jobId_.report'
 import { Route as SupervisorJobJobIdRouteImport } from './routes/supervisor.job.$jobId'
@@ -26,9 +31,19 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LandingRoute = LandingRouteImport.update({
   id: '/landing',
   path: '/landing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PartsRoute = PartsRouteImport.update({
+  id: '/parts',
+  path: '/parts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlanningRoute = PlanningRouteImport.update({
@@ -46,14 +61,29 @@ const SupervisorIndexRoute = SupervisorIndexRouteImport.update({
   path: '/supervisor/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SupervisorAccountRoute = SupervisorAccountRouteImport.update({
+  id: '/supervisor/account',
+  path: '/supervisor/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SupervisorNewRoute = SupervisorNewRouteImport.update({
   id: '/supervisor/new',
   path: '/supervisor/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SupervisorPartsRoute = SupervisorPartsRouteImport.update({
+  id: '/supervisor/parts',
+  path: '/supervisor/parts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SupervisorPlanningRoute = SupervisorPlanningRouteImport.update({
   id: '/supervisor/planning',
   path: '/supervisor/planning',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupervisorReportsRoute = SupervisorReportsRouteImport.update({
+  id: '/supervisor/reports',
+  path: '/supervisor/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JobJobIdReadyCheckRoute = JobJobIdReadyCheckRouteImport.update({
@@ -79,11 +109,16 @@ const SupervisorJobJobIdEditRoute = SupervisorJobJobIdEditRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/landing': typeof LandingRoute
+  '/parts': typeof PartsRoute
   '/planning': typeof PlanningRoute
   '/job/$jobId': typeof JobJobIdRoute
+  '/supervisor/account': typeof SupervisorAccountRoute
   '/supervisor/new': typeof SupervisorNewRoute
+  '/supervisor/parts': typeof SupervisorPartsRoute
   '/supervisor/planning': typeof SupervisorPlanningRoute
+  '/supervisor/reports': typeof SupervisorReportsRoute
   '/supervisor/': typeof SupervisorIndexRoute
   '/job/$jobId/ready-check': typeof JobJobIdReadyCheckRoute
   '/job/$jobId/report': typeof JobJobIdReportRoute
@@ -92,11 +127,16 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/landing': typeof LandingRoute
+  '/parts': typeof PartsRoute
   '/planning': typeof PlanningRoute
   '/job/$jobId': typeof JobJobIdRoute
+  '/supervisor/account': typeof SupervisorAccountRoute
   '/supervisor/new': typeof SupervisorNewRoute
+  '/supervisor/parts': typeof SupervisorPartsRoute
   '/supervisor/planning': typeof SupervisorPlanningRoute
+  '/supervisor/reports': typeof SupervisorReportsRoute
   '/supervisor': typeof SupervisorIndexRoute
   '/job/$jobId/ready-check': typeof JobJobIdReadyCheckRoute
   '/job/$jobId/report': typeof JobJobIdReportRoute
@@ -106,11 +146,16 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
   '/landing': typeof LandingRoute
+  '/parts': typeof PartsRoute
   '/planning': typeof PlanningRoute
   '/job/$jobId': typeof JobJobIdRoute
+  '/supervisor/account': typeof SupervisorAccountRoute
   '/supervisor/new': typeof SupervisorNewRoute
+  '/supervisor/parts': typeof SupervisorPartsRoute
   '/supervisor/planning': typeof SupervisorPlanningRoute
+  '/supervisor/reports': typeof SupervisorReportsRoute
   '/supervisor/': typeof SupervisorIndexRoute
   '/job/$jobId_/ready-check': typeof JobJobIdReadyCheckRoute
   '/job/$jobId_/report': typeof JobJobIdReportRoute
@@ -121,11 +166,16 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/account'
     | '/landing'
+    | '/parts'
     | '/planning'
     | '/job/$jobId'
+    | '/supervisor/account'
     | '/supervisor/new'
+    | '/supervisor/parts'
     | '/supervisor/planning'
+    | '/supervisor/reports'
     | '/supervisor/'
     | '/job/$jobId/ready-check'
     | '/job/$jobId/report'
@@ -134,11 +184,16 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/account'
     | '/landing'
+    | '/parts'
     | '/planning'
     | '/job/$jobId'
+    | '/supervisor/account'
     | '/supervisor/new'
+    | '/supervisor/parts'
     | '/supervisor/planning'
+    | '/supervisor/reports'
     | '/supervisor'
     | '/job/$jobId/ready-check'
     | '/job/$jobId/report'
@@ -147,11 +202,16 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/account'
     | '/landing'
+    | '/parts'
     | '/planning'
     | '/job/$jobId'
+    | '/supervisor/account'
     | '/supervisor/new'
+    | '/supervisor/parts'
     | '/supervisor/planning'
+    | '/supervisor/reports'
     | '/supervisor/'
     | '/job/$jobId_/ready-check'
     | '/job/$jobId_/report'
@@ -161,11 +221,16 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRoute
   LandingRoute: typeof LandingRoute
+  PartsRoute: typeof PartsRoute
   PlanningRoute: typeof PlanningRoute
   JobJobIdRoute: typeof JobJobIdRoute
+  SupervisorAccountRoute: typeof SupervisorAccountRoute
   SupervisorNewRoute: typeof SupervisorNewRoute
+  SupervisorPartsRoute: typeof SupervisorPartsRoute
   SupervisorPlanningRoute: typeof SupervisorPlanningRoute
+  SupervisorReportsRoute: typeof SupervisorReportsRoute
   SupervisorIndexRoute: typeof SupervisorIndexRoute
   JobJobIdReadyCheckRoute: typeof JobJobIdReadyCheckRoute
   JobJobIdReportRoute: typeof JobJobIdReportRoute
@@ -182,11 +247,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/landing': {
       id: '/landing'
       path: '/landing'
       fullPath: '/landing'
       preLoaderRoute: typeof LandingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/parts': {
+      id: '/parts'
+      path: '/parts'
+      fullPath: '/parts'
+      preLoaderRoute: typeof PartsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/planning': {
@@ -210,6 +289,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupervisorIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/supervisor/account': {
+      id: '/supervisor/account'
+      path: '/supervisor/account'
+      fullPath: '/supervisor/account'
+      preLoaderRoute: typeof SupervisorAccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/supervisor/new': {
       id: '/supervisor/new'
       path: '/supervisor/new'
@@ -217,11 +303,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupervisorNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/supervisor/parts': {
+      id: '/supervisor/parts'
+      path: '/supervisor/parts'
+      fullPath: '/supervisor/parts'
+      preLoaderRoute: typeof SupervisorPartsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/supervisor/planning': {
       id: '/supervisor/planning'
       path: '/supervisor/planning'
       fullPath: '/supervisor/planning'
       preLoaderRoute: typeof SupervisorPlanningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/supervisor/reports': {
+      id: '/supervisor/reports'
+      path: '/supervisor/reports'
+      fullPath: '/supervisor/reports'
+      preLoaderRoute: typeof SupervisorReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/job/$jobId_/ready-check': {
@@ -257,11 +357,16 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRoute,
   LandingRoute: LandingRoute,
+  PartsRoute: PartsRoute,
   PlanningRoute: PlanningRoute,
   JobJobIdRoute: JobJobIdRoute,
+  SupervisorAccountRoute: SupervisorAccountRoute,
   SupervisorNewRoute: SupervisorNewRoute,
+  SupervisorPartsRoute: SupervisorPartsRoute,
   SupervisorPlanningRoute: SupervisorPlanningRoute,
+  SupervisorReportsRoute: SupervisorReportsRoute,
   SupervisorIndexRoute: SupervisorIndexRoute,
   JobJobIdReadyCheckRoute: JobJobIdReadyCheckRoute,
   JobJobIdReportRoute: JobJobIdReportRoute,

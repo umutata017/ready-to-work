@@ -1,7 +1,7 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardCheck, Package } from "lucide-react";
 import { useState } from "react";
-import { AppShell } from "@/components/field/AppShell";
+import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { CancelNotice } from "@/components/field/CancelNotice";
 import { FieldButton } from "@/components/field/FieldButton";
 import { jobCode, PART_ORDER_STATUS_LABELS, partOrderCode, openPartOrders, type Job } from "@/data/jobs";
@@ -64,13 +64,10 @@ function ReadyCheck() {
   return (
     <AppShell
       title="Ready check"
-      eyebrow={jobCode(job)}
-      bottom={
-        <FieldButton asChild variant="tile" className="min-h-tap flex-row text-base">
-          <Link to="/job/$jobId" params={{ jobId }}>
-            <ArrowLeft className="size-6" /> Back to job
-          </Link>
-        </FieldButton>
+      backLink={
+        <Link to="/job/$jobId" params={{ jobId }} className={headerBackClass}>
+          <ArrowLeft className="size-5" /> {jobCode(job)}
+        </Link>
       }
     >
       {job.cancellation && <CancelNotice cancellation={job.cancellation} />}
@@ -79,12 +76,12 @@ function ReadyCheck() {
           This job was cancelled. Do not start work or complete the ready check.
         </p>
       )}
-      <section className="rounded-3xl border border-border bg-card p-5">
+      <section className="rounded-3xl border border-border bg-card shadow-card p-5">
         <div className="flex items-center gap-3">
           <ClipboardCheck className="size-7 text-foreground" />
           <div>
             <p className="font-display text-xl">{job.project}</p>
-            <p className="text-sm font-semibold text-muted-foreground">
+            <p className="text-sm font-medium text-muted-foreground">
               Confirm everything before starting
             </p>
           </div>
@@ -93,7 +90,7 @@ function ReadyCheck() {
 
       {groupedItems.map((group) => (
         <section key={group.kind} className="space-y-3">
-          <h2 className="text-sm font-extrabold uppercase tracking-widest text-muted-foreground">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             {group.label}
           </h2>
           {group.items.map((item) => {
@@ -106,7 +103,7 @@ function ReadyCheck() {
             return (
               <div
                 key={item.id}
-                className={`rounded-3xl border-2 p-4 ${status === "available" ? "border-success bg-card" : status === "missing" ? "border-change bg-change-surface" : "border-border bg-card"}`}
+                className={`rounded-3xl border p-4 ${status === "available" ? "border-success bg-card" : status === "missing" ? "border-change bg-change-surface" : "border-border bg-card"}`}
               >
                 <div className="flex items-start gap-3">
                   {status === "available" ? (
@@ -145,7 +142,7 @@ function ReadyCheck() {
       ))}
 
       <section
-        className={`rounded-3xl border-2 p-5 ${job.workspaceAvailable ? "border-success bg-card" : "border-change bg-change-surface"}`}
+        className={`rounded-3xl border p-5 ${job.workspaceAvailable ? "border-success bg-card" : "border-change bg-change-surface"}`}
       >
         <div className="flex items-center gap-3">
           {job.workspaceAvailable ? (
@@ -155,7 +152,7 @@ function ReadyCheck() {
           )}
           <div className="flex-1">
             <h2 className="text-lg font-bold">Workspace</h2>
-            <p className="text-sm font-semibold text-muted-foreground">
+            <p className="text-sm font-medium text-muted-foreground">
               {job.workspaceAvailable ? "Workspace available" : "Workspace not available"}
             </p>
           </div>
@@ -175,11 +172,11 @@ function ReadyCheck() {
       </section>
 
       <section
-        className={`rounded-3xl border-2 p-5 ${summary.ready ? "border-success bg-card" : "border-change bg-change-surface"}`}
+        className={`rounded-3xl border p-5 ${summary.ready ? "border-success bg-card" : "border-change bg-change-surface"}`}
         aria-live="polite"
       >
         <p className="text-lg font-bold">{summary.ready ? "Ready to work" : "Not ready yet"}</p>
-        <p className="mt-1 text-sm font-semibold text-muted-foreground">
+        <p className="mt-1 text-sm font-medium text-muted-foreground">
           {summary.ready
             ? "All checks are complete."
             : `${summary.checkedItems} of ${summary.totalItems} items confirmed${summary.missingItems ? ` · ${summary.missingItems} missing` : ""}.`}
@@ -206,7 +203,7 @@ function ReadyCheck() {
       {error && (
         <p
           role="alert"
-          className="rounded-2xl border-2 border-change bg-change-surface p-4 font-semibold text-change-foreground"
+          className="rounded-2xl border border-change bg-change-surface p-4 font-semibold text-change-foreground"
         >
           {error}
         </p>

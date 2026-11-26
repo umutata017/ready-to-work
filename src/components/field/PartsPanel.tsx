@@ -34,12 +34,12 @@ export function PartsPanel({ job, role }: { job: Job; role: "technician" | "supe
 
   return (
     <section aria-label="Parts" className="space-y-3">
-      <h2 className="text-sm font-extrabold uppercase tracking-widest text-muted-foreground">
+      <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
         Parts
       </h2>
 
       {orders.length === 0 && !formOpen && (
-        <p className="rounded-2xl border border-border bg-card px-4 py-3 font-semibold text-muted-foreground">
+        <p className="rounded-2xl border border-border bg-card shadow-card px-4 py-3 font-medium text-muted-foreground">
           No parts ordered for this job.
         </p>
       )}
@@ -86,7 +86,7 @@ export function PartsPanel({ job, role }: { job: Job; role: "technician" | "supe
   );
 }
 
-function PartOrderCard({
+export function PartOrderCard({
   job,
   order,
   role,
@@ -117,7 +117,7 @@ function PartOrderCard({
   return (
     <article
       className={cn(
-        "rounded-3xl border-2 p-4",
+        "rounded-3xl border p-4",
         order.status === "cancelled" ? "border-border bg-secondary" : "border-border bg-card",
       )}
     >
@@ -144,8 +144,8 @@ function PartOrderCard({
           {PART_ORDER_STATUS_LABELS[order.status]}
         </span>
       </div>
-      {order.note && <p className="mt-1 font-semibold text-muted-foreground">“{order.note}”</p>}
-      <ul className="mt-2 space-y-0.5 text-sm font-semibold text-muted-foreground">
+      {order.note && <p className="mt-1 font-medium text-muted-foreground">“{order.note}”</p>}
+      <ul className="mt-2 space-y-0.5 text-sm font-medium text-muted-foreground">
         <li>
           Requested by {requesterName(order.requestedBy)} · {formatTime(order.createdAt)}
         </li>
@@ -185,7 +185,7 @@ function PartOrderCard({
             </FieldButton>
           )}
           {!supervisor && order.status === "ordered" && (
-            <p className="flex items-center gap-2 text-sm font-semibold text-muted-foreground sm:col-span-2">
+            <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground sm:col-span-2">
               <Truck className="size-4 shrink-0" />
               On its way. The supervisor marks it delivered.
             </p>
@@ -222,7 +222,7 @@ function OrderPartForm({
   return (
     <form
       aria-label="Order a part"
-      className="space-y-4 rounded-3xl border-2 border-input bg-card p-5"
+      className="space-y-4 rounded-3xl border border-input bg-card p-5"
       onSubmit={async (e) => {
         e.preventDefault();
         setSaving(true);

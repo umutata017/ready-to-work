@@ -1,39 +1,48 @@
-import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
-  ArrowLeft,
-  ArrowRight,
   CheckCircle2,
-  Clock,
-  Hash,
-  MapPin,
-  User,
+  ChevronRight,
+  ClipboardCheck,
+  FileText,
+  FolderOpen,
+  History,
+  LayoutList,
+  Mic,
+  Package,
+  Play,
 } from "lucide-react";
-import { jobCode, jobNumberMeaning } from "@/data/jobs";
-import { AppShell } from "@/components/field/AppShell";
-import { FieldButton } from "@/components/field/FieldButton";
+import { useState } from "react";
+import { ActivityFeed } from "@/components/field/ActivityFeed";
+import type { NavItem } from "@/components/field/AppNav";
+import { ActionBarContent, AppShell } from "@/components/field/AppShell";
 import { CancelNotice } from "@/components/field/CancelNotice";
-import { JobActions } from "@/components/field/JobActions";
+import { FieldButton } from "@/components/field/FieldButton";
 import { FilesPanel } from "@/components/field/FilesPanel";
+import {
+  JobInfoCard,
+  JobProgress,
+  RequiredItems,
+  TaskList,
+  UpdateChanges,
+  parseJobTab,
+  type JobTab,
+} from "@/components/field/JobSections";
 import { PartsPanel } from "@/components/field/PartsPanel";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
-import { jobTimeslot } from "@/data/planning";
-import { openEntries } from "@/data/store";
+import { jobCode, openPartOrders, type Job } from "@/data/jobs";
+import { nextStep } from "@/data/progress";
+import { openEntries, type JobReport } from "@/data/store";
 import { useTechnician } from "@/state/technician";
 
 export const Route = createFileRoute("/job/$jobId")({
+  validateSearch: parseJobTab,
   head: ({ params }) => ({
     meta: [
       { title: `Job ${params.jobId} — AdvantiQ` },
-      {
-        name: "description",
-        content: "Job details, tasks and latest changes for the on-site technician.",
-      },
+      { name: "description", content: "Job details, tasks and latest changes for the on-site technician." },
       { property: "og:title", content: `Job ${params.jobId} — AdvantiQ` },
-      {
-        property: "og:description",
-        content: "Job details, tasks and latest changes for the on-site technician.",
-      },
+      { property: "og:description", content: "Job details, tasks and latest changes for the on-site technician." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -43,144 +52,181 @@ export const Route = createFileRoute("/job/$jobId")({
 
 function JobDetail() {
   const { jobId } = Route.useParams();
-  const { getJob, markUpdateSeen, hydrated } = useTechnician();
+  const { tab = "details" } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const { getJob, getReport, hydrated } = useTechnician();
   const job = getJob(jobId);
   if (!job && !hydrated) return <AppShell title="Loading job…" />;
   if (!job) throw notFound();
 
-  // A cancelled job shows only the red cancellation notice, not pending updates or a Seen button.
   const open = job.cancellation ? [] : openEntries(job);
-  const seen = open.length === 0;
-  const changedTaskIds = new Set(open.map((e) => e.taskId).filter(Boolean));
-  const latest = job.history.at(-1);
+  const report = getReport(job.id);
+  const select = (next: JobTab) =>
+    void navigate({ search: next === "details" ? {} : { tab: next }, replace: true });
+
+  const items: NavItem[] = [
+    { key: "details", label: "Details", icon: LayoutList, active: tab === "details", onSelect: () => select("details"), badge: open.length ? 1 : 0, badgeTone: "attention" },
+    { key: "parts", label: "Parts", icon: Package, active: tab === "parts", onSelect: () => select("parts"), badge: openPartOrders(job).length, badgeTone: "neutral" },
+    { key: "files", label: "Files", icon: FolderOpen, active: tab === "files", onSelect: () => select("files"), badge: (job.files ?? []).length, badgeTone: "neutral" },
+    { key: "history", label: "History", icon: History, active: tab === "history" || tab === "report", onSelect: () => select("history") },
+  ];
 
   return (
     <AppShell
       title={job.project}
       eyebrow={jobCode(job)}
-      bottom={
-        <FieldButton asChild variant="tile" className="min-h-tap flex-row text-base">
-          <Link to="/">
-            <ArrowLeft className="size-6" /> Back to my jobs
-          </Link>
-        </FieldButton>
-      }
+      nav={{ items, back: { label: "Jobs", to: "/" } }}
+      action={<NextStepBar job={job} hasOpenUpdate={open.length > 0} reportStatus={report?.status} />}
     >
       {job.cancellation && <CancelNotice cancellation={job.cancellation} />}
-      <section className="space-y-3 rounded-3xl border border-border bg-card p-5 text-lg">
-        <Info
-          icon={<Hash className="size-5" />}
-          text={jobNumberMeaning(job) ? `${jobCode(job)} · ${jobNumberMeaning(job)}` : jobCode(job)}
-        />
-        <Info icon={<User className="size-5" />} text={job.customer} />
-        <Info icon={<MapPin className="size-5" />} text={job.address} />
-        <Info icon={<Clock className="size-5" />} text={jobTimeslot(job)} strong />
-      </section>
 
-      <section>
-        <h2 className="mb-3 text-sm font-extrabold uppercase tracking-widest text-muted-foreground">
-          Tasks
-        </h2>
-        <ol className="space-y-2">
-          {job.tasks.map((t, i) => (
-            <li
-              key={t.id}
-              className={
-                changedTaskIds.has(t.id)
-                  ? "flex items-center gap-4 rounded-2xl border-2 border-change-border bg-change-surface p-4"
-                  : "flex items-center gap-4 rounded-2xl border border-border bg-card p-4"
-              }
-            >
-              <span
-                className={
-                  changedTaskIds.has(t.id)
-                    ? "grid size-9 shrink-0 place-items-center rounded-full bg-change-soft font-bold text-change-foreground"
-                    : "grid size-9 shrink-0 place-items-center rounded-full bg-accent font-bold"
-                }
-              >
-                {i + 1}
-              </span>
-              <span className="text-lg font-semibold leading-snug">{t.label}</span>
-              {changedTaskIds.has(t.id) && (
-                <AlertTriangle
-                  className="ml-auto size-6 shrink-0 text-change"
-                  aria-label="Changed"
-                />
-              )}
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {!job.cancellation && (open.length > 0 || latest) && (
-        <section
-          className={
-            seen
-              ? "rounded-3xl border-2 border-success bg-card p-5"
-              : "rounded-3xl border-2 border-change-border bg-change-surface p-5"
-          }
-          aria-live="polite"
-        >
-          <div className="flex items-center gap-2">
-            {seen ? (
-              <CheckCircle2 className="size-6 text-success" />
-            ) : (
-              <AlertTriangle className="size-6 text-change" />
-            )}
-            <h2 className="font-display text-xl">{seen ? "Update confirmed" : "Update"}</h2>
-          </div>
-          {(seen ? (latest ? [latest] : []) : open).map((u) => (
-            <div key={u.id} className="mt-3">
-              <p className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
-                {u.field}
-              </p>
-              <div className="mt-1 flex flex-wrap items-center gap-3 text-lg font-bold">
-                {u.oldValue && (
-                  <span className="text-muted-foreground line-through">{u.oldValue}</span>
-                )}
-                {u.oldValue && <ArrowRight className="size-5" />}
-                <span className={seen ? "text-foreground" : "text-change-foreground"}>
-                  {u.newValue}
-                </span>
-              </div>
-              {u.message && (
-                <p className="mt-1 text-base font-semibold text-muted-foreground">“{u.message}”</p>
-              )}
-            </div>
-          ))}
-          {!seen && (
-            <FieldButton
-              className="mt-5"
-              variant="change"
-              onClick={() => void markUpdateSeen(job.id)}
-            >
-              Seen
-            </FieldButton>
-          )}
-          {seen && (
-            <FieldButton className="mt-5" variant="success" disabled>
-              <CheckCircle2 className="size-6" /> Seen
-            </FieldButton>
-          )}
-        </section>
+      {tab === "details" && <DetailsTab job={job} report={report} onShowHistory={() => select("history")} />}
+      {tab === "parts" && <PartsPanel job={job} role="technician" />}
+      {tab === "files" && (
+        <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+          <PhotosPanel job={job} role="technician" />
+          <FilesPanel job={job} role="technician" />
+        </div>
       )}
-
-      <PartsPanel job={job} role="technician" />
-
-      <PhotosPanel job={job} role="technician" />
-
-      <FilesPanel job={job} role="technician" />
-
-      <JobActions job={job} />
+      {(tab === "history" || tab === "report") && (
+        <div className="max-w-3xl">
+          <ActivityFeed job={job} report={report} title="Job history" />
+        </div>
+      )}
     </AppShell>
   );
 }
 
-function Info({ icon, text, strong }: { icon: React.ReactNode; text: string; strong?: boolean }) {
+/**
+ * Two columns on laptops (details left, progress + activity right); one column on phones,
+ * in the order a technician reads it: info, progress, update, tasks, items, activity.
+ * `contents` lets each column's children join the single phone column with their own `order`.
+ */
+function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobReport | undefined; onShowHistory: () => void }) {
+  const open = job.cancellation ? [] : openEntries(job);
+  const changed = new Set(open.map((entry) => entry.taskId));
   return (
-    <div className="flex items-center gap-3">
-      <span className="text-foreground">{icon}</span>
-      <span className={strong ? "font-bold" : "font-semibold"}>{text}</span>
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-6">
+      <div className="contents lg:flex lg:flex-col lg:gap-6">
+        <div className="order-1">
+          <JobInfoCard job={job} showContact />
+        </div>
+        {open.length > 0 && (
+          <section className="order-3 rounded-2xl border border-change-border bg-change-surface p-5 shadow-card" aria-live="polite">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="size-5 text-change" aria-hidden />
+              <h2 className="text-base font-semibold">New update from the supervisor</h2>
+            </div>
+            <UpdateChanges entries={open} seen={false} />
+            <p className="mt-4 text-sm font-medium text-change-foreground">
+              Read the change, then confirm it with “Mark update as seen”.
+            </p>
+          </section>
+        )}
+        <div className="order-4">
+          <TaskList job={job} changed={changed} />
+        </div>
+        <div className="order-5">
+          <RequiredItems job={job} />
+        </div>
+      </div>
+      <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-6">
+        {!job.cancellation && (
+          <div className="order-2">
+            <JobProgress job={job} reportStatus={report?.status} linkSteps />
+          </div>
+        )}
+        <div className="order-6">
+          <ActivityFeed
+            job={job}
+            report={report}
+            limit={4}
+            title="Recent activity"
+            footer={
+              <button
+                type="button"
+                onClick={onShowHistory}
+                className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-ink hover:underline"
+              >
+                View full history <ChevronRight className="size-4" aria-hidden />
+              </button>
+            }
+          />
+        </div>
+      </div>
     </div>
   );
+}
+
+/** The action bar: the one thing to do next on this job, with a short explanation. */
+function NextStepBar({
+  job,
+  hasOpenUpdate,
+  reportStatus,
+}: {
+  job: Job;
+  hasOpenUpdate: boolean;
+  reportStatus?: JobReport["status"] | undefined;
+}) {
+  const { markUpdateSeen, startJob } = useTechnician();
+  const [busy, setBusy] = useState(false);
+  const step = nextStep(job, { hasOpenUpdate, reportStatus });
+  if (step.kind === "none") return null;
+
+  let button;
+  if (step.kind === "confirm-update") {
+    button = (
+      <FieldButton
+        variant="change"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await markUpdateSeen(job.id);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <CheckCircle2 className="size-5" />
+        {busy ? "Saving…" : step.label}
+      </FieldButton>
+    );
+  } else if (step.kind === "start-work") {
+    button = (
+      <FieldButton
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await startJob(job.id);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Play className="size-5" />
+        {busy ? "Starting…" : step.label}
+      </FieldButton>
+    );
+  } else if (step.kind === "ready-check") {
+    button = (
+      <FieldButton asChild>
+        <Link to="/job/$jobId/ready-check" params={{ jobId: job.id }}>
+          <ClipboardCheck className="size-5" />
+          {step.label}
+        </Link>
+      </FieldButton>
+    );
+  } else {
+    button = (
+      <FieldButton asChild variant={step.kind === "view-report" ? "tile" : "primary"} className="min-h-tap flex-row text-base">
+        <Link to="/job/$jobId/report" params={{ jobId: job.id }}>
+          {step.kind === "view-report" ? <FileText className="size-5" /> : <Mic className="size-5" />}
+          {step.label}
+        </Link>
+      </FieldButton>
+    );
+  }
+  return <ActionBarContent hint={step.hint}>{button}</ActionBarContent>;
 }

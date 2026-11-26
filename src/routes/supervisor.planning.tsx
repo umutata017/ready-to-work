@@ -1,13 +1,10 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Agenda } from "@/components/field/Agenda";
 import { AppShell } from "@/components/field/AppShell";
-import { FieldButton } from "@/components/field/FieldButton";
 import { FieldLabel, FieldSelect } from "@/components/field/inputs";
-import { RoleSwitcher } from "@/components/field/RoleSwitcher";
+import { useSupervisorNav } from "@/components/field/AppNav";
+import { Schedule } from "@/components/field/Schedule";
 import { technicians } from "@/data/jobs";
-import { startOfWeek } from "@/data/planning";
 import { displayStatus } from "@/data/store";
 import { useTechnician } from "@/state/technician";
 
@@ -23,24 +20,17 @@ export const Route = createFileRoute("/supervisor/planning")({
 
 function SupervisorPlanning() {
   const { jobs, openUpdate } = useTechnician();
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [technician, setTechnician] = useState("all");
+  const nav = useSupervisorNav();
   const shown = jobs.filter((job) => technician === "all" || job.technicianId === technician);
 
   return (
     <AppShell
       title="Planning"
-      wide
-      headerRight={<RoleSwitcher supervisor />}
-      bottom={
-        <FieldButton asChild variant="tile" className="min-h-tap flex-row text-base">
-          <Link to="/supervisor">
-            <ArrowLeft className="size-6" /> Back to all jobs
-          </Link>
-        </FieldButton>
-      }
+      subtitle="Everyone&apos;s jobs on the calendar, with double bookings flagged"
+      nav={{ items: nav }}
     >
-      <label className="block">
+      <label className="block sm:max-w-xs">
         <FieldLabel>Technician</FieldLabel>
         <FieldSelect value={technician} onChange={(e) => setTechnician(e.target.value)}>
           <option value="all">All technicians</option>
@@ -51,10 +41,8 @@ function SupervisorPlanning() {
           ))}
         </FieldSelect>
       </label>
-      <Agenda
+      <Schedule
         jobs={shown}
-        weekStart={weekStart}
-        onWeekChange={setWeekStart}
         statusOf={(job) => displayStatus(job, Boolean(openUpdate(job)))}
         detailPath="/supervisor/job/$jobId"
         supervisor

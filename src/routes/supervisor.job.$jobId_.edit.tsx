@@ -1,7 +1,6 @@
 import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { AppShell } from "@/components/field/AppShell";
-import { FieldButton } from "@/components/field/FieldButton";
+import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { JobForm } from "@/components/field/JobForm";
 import { jobCode } from "@/data/jobs";
 import { scheduleDraftFromJob } from "@/data/planning";
@@ -36,15 +35,12 @@ function EditJob() {
   return (
     <AppShell
       title="Edit job"
-      eyebrow={jobCode(job)}
+      subtitle={job.project}
       wide
-      bottom={
-        <FieldButton asChild variant="tile" className="flex-row text-base">
-          <Link to="/supervisor/job/$jobId" params={{ jobId }}>
-            <ArrowLeft className="size-6" />
-            Back to job
-          </Link>
-        </FieldButton>
+      backLink={
+        <Link to="/supervisor/job/$jobId" params={{ jobId }} className={headerBackClass}>
+          <ArrowLeft className="size-5" /> {jobCode(job)}
+        </Link>
       }
     >
       <JobForm

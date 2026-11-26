@@ -1,19 +1,30 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { CalendarDays, Plus, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import {
+  BellRing,
+  CalendarDays,
+  ClipboardList,
+  Package,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import { AppShell } from "@/components/field/AppShell";
 import { FieldButton } from "@/components/field/FieldButton";
 import { FieldSelect, TextInput } from "@/components/field/inputs";
 import { JobCard } from "@/components/field/JobCard";
-import { RoleSwitcher } from "@/components/field/RoleSwitcher";
+import { useSupervisorNav } from "@/components/field/AppNav";
+import { SummaryTiles } from "@/components/field/SummaryTiles";
 import { technicians } from "@/data/jobs";
+import { formatLongDay, isSameDay } from "@/data/planning";
 import { displayStatus, matchesJobSearch } from "@/data/store";
 import { useTechnician } from "@/state/technician";
 
 export const Route = createFileRoute("/supervisor/")({
   head: () => ({
     meta: [
-      { title: "Supervisor jobs — AdvantiQ" },
+      { title: "Jobs — AdvantiQ" },
       {
         name: "description",
         content: "Manage technician assignments and job updates in the AdvantiQ prototype.",
@@ -31,12 +42,12 @@ export const Route = createFileRoute("/supervisor/")({
 });
 
 function SupervisorJobs() {
-  const { jobs, openUpdate, getReport, resetDemo } = useTechnician();
+  const { jobs, reports, openUpdate, getReport } = useTechnician();
+  const nav = useSupervisorNav();
   const [search, setSearch] = useState("");
   const [technician, setTechnician] = useState("all");
   const [status, setStatus] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
   const filtersActive = Boolean(search || technician !== "all" || status !== "all");
   const activeFilterCount = [technician !== "all", status !== "all"].filter(Boolean).length;
   const filtered = jobs.filter(
@@ -54,24 +65,52 @@ function SupervisorJobs() {
 
   return (
     <AppShell
-      title="All jobs"
-      wide
-      headerRight={<RoleSwitcher supervisor />}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FieldButton asChild>
+      title="Jobs"
+      subtitle={formatLongDay(new Date())}
+      nav={{ items: nav }}
+      headerRight={
+        <FieldButton asChild className="min-h-12 w-auto px-5 text-base">
           <Link to="/supervisor/new">
-            <Plus className="size-6" />
+            <Plus className="size-5" />
             New job
           </Link>
         </FieldButton>
-        <FieldButton asChild variant="tile" className="min-h-tap flex-row text-lg">
-          <Link to="/supervisor/planning">
-            <CalendarDays className="size-6" />
-            Planning
-          </Link>
-        </FieldButton>
-      </div>
+      }
+    >
+      <SummaryTiles
+        tiles={[
+          {
+            label: "Jobs today",
+            value: jobs.filter((job) => !job.cancellation && job.schedule && isSameDay(new Date(job.schedule.start), new Date())).length,
+            icon: CalendarDays,
+            to: "/supervisor/planning",
+          },
+          {
+            label: "Updates not seen",
+            value: jobs.filter((job) => !job.cancellation && openUpdate(job)).length,
+            icon: BellRing,
+            attention: true,
+            onClick: () => {
+              setStatus("updated");
+              setFiltersOpen(true);
+            },
+          },
+          {
+            label: "Parts to order",
+            value: jobs.filter((job) => !job.cancellation).flatMap((job) => job.parts ?? []).filter((order) => order.status === "requested").length,
+            icon: Package,
+            attention: true,
+            to: "/supervisor/parts",
+          },
+          {
+            label: "Reports to review",
+            value: reports.filter((report) => report.status === "submitted").length,
+            icon: ClipboardList,
+            attention: true,
+            to: "/supervisor/reports",
+          },
+        ]}
+      />
       <section className="space-y-2" aria-label="Filter jobs">
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
@@ -120,6 +159,7 @@ function SupervisorJobs() {
                 <option value="updated">Updated</option>
                 <option value="not-started">Not started</option>
                 <option value="ready">Ready</option>
+                <option value="in-progress">In progress</option>
                 <option value="done">Done</option>
                 <option value="cancelled">Cancelled</option>
               </FieldSelect>
@@ -136,47 +176,20 @@ function SupervisorJobs() {
           </button>
         )}
       </section>
-      <section className="grid gap-3 sm:grid-cols-2">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {filtered.map((job) => (
           <JobCard
             key={job.id}
             job={job}
             status={displayStatus(job, Boolean(openUpdate(job)))}
             reportStatus={getReport(job.id)?.status}
+            report={getReport(job.id)}
             detailPath="/supervisor/job/$jobId"
           />
         ))}
       </section>
-      {filtered.length === 0 && (
+      {filtered.length === 0 && jobs.length > 0 && (
         <p className="py-5 text-center text-muted-foreground">No matching jobs</p>
-      )}
-      {confirmReset ? (
-        <section className="space-y-3 border-t border-border pt-5" aria-label="Reset confirmation">
-          <p className="font-bold">
-            Reset all jobs to the original demo? Your changes will be removed.
-          </p>
-          <FieldButton
-            variant="change"
-            onClick={async () => {
-              await resetDemo();
-              setConfirmReset(false);
-            }}
-          >
-            Reset now
-          </FieldButton>
-          <FieldButton variant="tile" onClick={() => setConfirmReset(false)}>
-            Cancel
-          </FieldButton>
-        </section>
-      ) : (
-        <FieldButton
-          variant="tile"
-          className="flex-row text-base"
-          onClick={() => setConfirmReset(true)}
-        >
-          <RotateCcw className="size-5" />
-          Reset demo data
-        </FieldButton>
       )}
     </AppShell>
   );

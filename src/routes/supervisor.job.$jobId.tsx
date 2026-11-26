@@ -1,104 +1,323 @@
-import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ClipboardCheck, Mic, Pencil } from "lucide-react";
-import { AppShell } from "@/components/field/AppShell";
-import { FieldButton } from "@/components/field/FieldButton";
+import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardList,
+  FolderOpen,
+  History,
+  LayoutList,
+  Package,
+  Pencil,
+} from "lucide-react";
+import { useState } from "react";
+import { ActivityFeed } from "@/components/field/ActivityFeed";
+import type { NavItem } from "@/components/field/AppNav";
+import { ActionBarContent, AppShell } from "@/components/field/AppShell";
 import { CancelNotice } from "@/components/field/CancelNotice";
-import { JobHistory } from "@/components/field/JobHistory";
+import { FieldButton } from "@/components/field/FieldButton";
 import { FilesPanel } from "@/components/field/FilesPanel";
+import { StatusBadge } from "@/components/field/JobCard";
+import {
+  JobInfoCard,
+  JobProgress,
+  RequiredItems,
+  SectionTitle,
+  TaskList,
+  UpdateChanges,
+  parseJobTab,
+  type JobTab,
+} from "@/components/field/JobSections";
 import { PartsPanel } from "@/components/field/PartsPanel";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
 import { RemoveJobPanel } from "@/components/field/RemoveJobPanel";
-import { jobCode, jobNumberMeaning, technicianName } from "@/data/jobs";
-import { jobTimeslot } from "@/data/planning";
-import { formatTime, openEntries } from "@/data/store";
+import { jobCode, jobNumberMeaning, openPartOrders, technicianName, type Job } from "@/data/jobs";
+import { REPORT_STATUS_LABELS, displayStatus, formatTime, openEntries, type JobReport } from "@/data/store";
+import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 
 export const Route = createFileRoute("/supervisor/job/$jobId")({
-  head: ({ params }) => ({ meta: [
-    { title: `Supervisor job ${params.jobId} — AdvantiQ` }, { name: "description", content: "Job details, requirements and technician update acknowledgements." },
-    { property: "og:title", content: `Supervisor job ${params.jobId} — AdvantiQ` }, { property: "og:description", content: "Job details, requirements and technician update acknowledgements." },
-    { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
-  ] }), component: SupervisorJob,
+  validateSearch: parseJobTab,
+  head: ({ params }) => ({
+    meta: [
+      { title: `Job ${params.jobId} — AdvantiQ` },
+      { name: "description", content: "Job details, requirements, parts, files and report." },
+      { property: "og:title", content: `Job ${params.jobId} — AdvantiQ` },
+      { property: "og:description", content: "Job details, requirements, parts, files and report." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: SupervisorJob,
 });
+
 function SupervisorJob() {
   const { jobId } = Route.useParams();
-  const { getJob, getReport, markReportReviewed, hydrated } = useTechnician();
+  const { tab = "details" } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
+  const { getJob, getReport, hydrated } = useTechnician();
   const job = getJob(jobId);
   if (!job && !hydrated) return <AppShell title="Loading job…" wide />;
   if (!job) throw notFound();
-  const updates = openEntries(job);
-  const changed = new Set(updates.map((entry) => entry.taskId));
-  const meaning = jobNumberMeaning(job);
+
   const report = getReport(job.id);
-  return <AppShell title={job.project} eyebrow={jobCode(job)} wide bottom={<FieldButton asChild variant="tile" className="flex-row text-base"><Link to="/supervisor"><ArrowLeft className="size-6" />Back to all jobs</Link></FieldButton>}>
-    {job.cancellation ? <CancelNotice cancellation={job.cancellation} /> : <FieldButton asChild><Link to="/supervisor/job/$jobId/edit" params={{ jobId }}><Pencil className="size-6" />Edit job</Link></FieldButton>}
-    <dl className="grid gap-3 border-y border-border py-4 sm:grid-cols-2">{[["Job number", meaning ? `${jobCode(job)} · ${meaning}` : jobCode(job)], ["Customer", job.customer],["Address", job.address], ["Planned for", jobTimeslot(job)], ["Job type", job.jobType], ["Assigned technician", technicianName(job.technicianId)], ["Status", job.cancellation ? "Cancelled" : job.status === "not-started" ? "Not started" : job.status === "ready" ? "Ready" : "Done"]].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-sm font-bold text-muted-foreground">{label}</dt><dd className="break-words text-lg font-semibold">{value}</dd></div>)}</dl>
-    <section><h2 className="mb-3 text-sm font-extrabold uppercase tracking-widest text-muted-foreground">Tasks</h2><ol className="space-y-2">{job.tasks.map((task, i) => <li key={task.id} className={`flex items-center gap-3 rounded-2xl p-4 font-semibold ${changed.has(task.id) ? "border-2 border-change-border bg-change-surface" : "border border-border bg-card"}`}><span className="font-bold">{i + 1}</span><span className="min-w-0 break-words">{task.label}</span>{changed.has(task.id) && <AlertTriangle className="ml-auto size-5 shrink-0 text-change" />}</li>)}</ol></section>
-    {updates.length > 0 && <section className="space-y-3 border-l-4 border-change-border pl-4"><h2 className="font-display text-xl text-change">Update</h2>{updates.map((entry) => <div key={entry.id}><p className="text-sm font-bold text-muted-foreground">{entry.field}</p><p className="flex flex-wrap items-center gap-2 font-bold">{entry.oldValue && <><span className="text-muted-foreground line-through">{entry.oldValue}</span><ArrowRight className="size-4" /></>}<span>{entry.newValue}</span></p>{entry.message && <p className="text-muted-foreground">“{entry.message}”</p>}</div>)}<p className="text-sm font-bold text-change">Not seen yet</p></section>}
-    <section><h2 className="mb-3 text-sm font-extrabold uppercase tracking-widest text-muted-foreground">Required items</h2><ul className="divide-y divide-border">{job.items.map((item) => <li key={item.id} className="flex flex-wrap justify-between gap-2 py-3 font-semibold"><span>{item.label}</span><span className="text-sm capitalize text-muted-foreground">{item.kind}</span></li>)}</ul><p className={`mt-3 flex items-center gap-2 font-bold ${job.workspaceAvailable ? "text-success" : "text-change"}`}>{job.workspaceAvailable ? <CheckCircle2 className="size-5" /> : <AlertTriangle className="size-5" />}Workspace {job.workspaceAvailable ? "available" : "not available"}</p></section>
-    <PartsPanel job={job} role="supervisor" />
-    <PhotosPanel job={job} role="supervisor" />
-    <FilesPanel job={job} role="supervisor" />
-    <JobHistory job={job} />
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-extrabold uppercase tracking-widest text-muted-foreground">Report</h2>
-        <span className={`rounded-full px-3 py-1 text-sm font-bold ${report ? report.status === "reviewed" ? "bg-success text-success-foreground" : "bg-change-fill text-change-foreground" : "bg-muted text-muted-foreground"}`}>
-          {report?.status ?? "No report"}
-        </span>
-      </div>
-      {!report && <p className="text-muted-foreground">No report has been started for this job.</p>}
-      {report && (
-        <div className="space-y-4 rounded-3xl border border-border bg-card p-5">
-          {report.status !== "reviewed" && (
-            <p className="flex items-center gap-2 font-bold text-change-foreground">
-              <AlertTriangle className="size-5" /> New report
-            </p>
-          )}
-          <div>
-            <p className="text-sm font-bold text-muted-foreground">What was done</p>
-            <p className="mt-1 whitespace-pre-wrap font-semibold">{report.notes || "Nothing recorded."}</p>
+  const select = (next: JobTab) =>
+    void navigate({ search: next === "details" ? {} : { tab: next }, replace: true });
+  const items: NavItem[] = [
+    { key: "details", label: "Details", icon: LayoutList, active: tab === "details", onSelect: () => select("details") },
+    { key: "parts", label: "Parts", icon: Package, active: tab === "parts", onSelect: () => select("parts"), badge: (job.parts ?? []).filter((order) => order.status === "requested").length, badgeTone: "attention" },
+    { key: "files", label: "Files", icon: FolderOpen, active: tab === "files", onSelect: () => select("files"), badge: (job.files ?? []).length, badgeTone: "neutral" },
+    { key: "report", label: "Report", icon: ClipboardList, active: tab === "report", onSelect: () => select("report"), badge: report?.status === "submitted" ? 1 : 0, badgeTone: "attention" },
+    { key: "history", label: "History", icon: History, active: tab === "history", onSelect: () => select("history") },
+  ];
+
+  return (
+    <AppShell
+      title={job.project}
+      eyebrow={jobCode(job)}
+      nav={{ items, back: { label: "Jobs", to: "/supervisor" } }}
+      action={<SupervisorAction job={job} report={report} />}
+    >
+      {job.cancellation && <CancelNotice cancellation={job.cancellation} />}
+      {tab === "details" && <DetailsTab job={job} report={report} onShowHistory={() => select("history")} />}
+      {tab === "parts" && <PartsPanel job={job} role="supervisor" />}
+      {tab === "files" && (
+        <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+          <PhotosPanel job={job} role="supervisor" />
+          <FilesPanel job={job} role="supervisor" />
+        </div>
+      )}
+      {tab === "report" && (
+        <div className="max-w-3xl">
+          <ReportTab job={job} report={report} />
+        </div>
+      )}
+      {tab === "history" && (
+        <div className="max-w-3xl">
+          <ActivityFeed job={job} report={report} title="Job history" />
+        </div>
+      )}
+    </AppShell>
+  );
+}
+
+/** Two columns on laptops: the job on the left, progress and activity on the right. */
+function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobReport | undefined; onShowHistory: () => void }) {
+  const { openUpdate } = useTechnician();
+  const updates = job.cancellation ? [] : openEntries(job);
+  const changed = new Set(updates.map((entry) => entry.taskId));
+  const openOrders = openPartOrders(job).length;
+  return (
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-6">
+      <div className="contents lg:flex lg:flex-col lg:gap-6">
+        <div className="order-1">
+          <JobInfoCard job={job} />
+        </div>
+        <section aria-label="Assignment" className="order-2 rounded-2xl border border-border bg-card shadow-card">
+          <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
+            {[
+              ["Technician", technicianName(job.technicianId)],
+              ["Job type", job.jobType],
+              ["Parts", openOrders ? `${openOrders} open` : "None open"],
+              ["Report", report ? REPORT_STATUS_LABELS[report.status] : "Not started"],
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0 px-5 py-4">
+                <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+                <dd className="mt-0.5 truncate font-semibold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex items-center justify-between gap-3 border-t border-border px-5 py-3">
+            <span className="text-sm font-medium text-muted-foreground">Status</span>
+            <StatusBadge status={displayStatus(job, Boolean(openUpdate(job)))} />
           </div>
-          {report.nothingToReport && <p className="font-bold text-success">Nothing to report</p>}
+        </section>
+        {updates.length > 0 && (
+          <section className="order-4 rounded-2xl border border-change-border bg-change-surface p-5 shadow-card">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="size-5 text-change" aria-hidden />
+              <h2 className="text-base font-semibold">Update not seen by the technician yet</h2>
+            </div>
+            <UpdateChanges entries={updates} seen={false} />
+          </section>
+        )}
+        <div className="order-5">
+          <TaskList job={job} changed={changed} />
+        </div>
+        <div className="order-6">
+          <RequiredItems job={job} />
+        </div>
+        {!job.cancellation && (
+          <section className="order-8 space-y-3 border-t border-border pt-5">
+            <SectionTitle>Danger zone</SectionTitle>
+            <RemoveJobPanel jobId={job.id} />
+          </section>
+        )}
+      </div>
+      <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-6">
+        {!job.cancellation && (
+          <div className="order-3">
+            <JobProgress job={job} reportStatus={report?.status} linkSteps={false} />
+          </div>
+        )}
+        <div className="order-7">
+          <ActivityFeed
+            job={job}
+            report={report}
+            limit={5}
+            title="Recent activity"
+            footer={
+              <button
+                type="button"
+                onClick={onShowHistory}
+                className="inline-flex min-h-10 items-center gap-1 text-sm font-semibold text-brand-ink hover:underline"
+              >
+                View full history <ChevronRight className="size-4" aria-hidden />
+              </button>
+            }
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReportTab({ job, report }: { job: Job; report: JobReport | undefined }) {
+  const meaning = jobNumberMeaning(job);
+  return (
+    <section className="space-y-3">
+      <SectionTitle
+        aside={
+          <span
+            className={cn(
+              "rounded-full px-2.5 py-1 text-xs font-semibold",
+              !report
+                ? "bg-muted text-muted-foreground"
+                : report.status === "reviewed"
+                  ? "bg-card text-success ring-1 ring-inset ring-success"
+                  : report.status === "submitted"
+                    ? "bg-change-soft text-change-foreground ring-1 ring-inset ring-change-border"
+                    : "bg-card text-muted-foreground ring-1 ring-inset ring-border",
+            )}
+          >
+            {report ? REPORT_STATUS_LABELS[report.status] : "No report"}
+          </span>
+        }
+      >
+        Report · {jobCode(job)}
+      </SectionTitle>
+      {!report && (
+        <p className="rounded-2xl border border-dashed border-border p-4 font-medium text-muted-foreground">
+          {technicianName(job.technicianId)} has not started the report yet.
+        </p>
+      )}
+      {report && (
+        <div className="divide-y divide-border rounded-2xl border border-border bg-card shadow-card">
+          <div className="p-5">
+            <p className="text-xs font-medium text-muted-foreground">What was done</p>
+            <p className="mt-1 whitespace-pre-wrap font-medium">{report.notes || "Nothing recorded."}</p>
+            {report.nothingToReport && <p className="mt-2 text-sm font-semibold text-success">Nothing to report</p>}
+          </div>
           {report.problems.length > 0 && (
-            <div>
-              <p className="text-sm font-bold text-muted-foreground">Problems found</p>
-              <ul className="mt-1 space-y-1">
-                {report.problems.map((problem) => <li key={problem.tag} className="font-semibold">{problem.tag}{problem.note && ` — ${problem.note}`}</li>)}
+            <div className="p-5">
+              <p className="text-xs font-medium text-muted-foreground">Problems found</p>
+              <ul className="mt-2 space-y-1.5">
+                {report.problems.map((problem) => (
+                  <li key={problem.tag} className="flex gap-2 text-sm">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0 text-change" aria-hidden />
+                    <span>
+                      <span className="font-semibold">{problem.tag}</span>
+                      {problem.note && <span className="text-muted-foreground"> — {problem.note}</span>}
+                    </span>
+                  </li>
+                ))}
               </ul>
             </div>
           )}
           {report.materials.length > 0 && (
-            <div>
-              <p className="text-sm font-bold text-muted-foreground">Materials</p>
-              <ul className="mt-1 space-y-1">
-                {report.materials.map((material) => <li key={`${material.name}-${material.isExtra}`} className="font-semibold">{material.name}: {material.used ? "Used" : "Not used"}</li>)}
+            <div className="p-5">
+              <p className="text-xs font-medium text-muted-foreground">Materials</p>
+              <ul className="mt-2 space-y-1.5">
+                {report.materials.map((material) => (
+                  <li key={`${material.name}-${material.isExtra}`} className="flex items-center justify-between gap-3 text-sm">
+                    <span className="font-medium">{material.name}</span>
+                    <span className={material.used ? "font-semibold text-success" : "text-muted-foreground"}>
+                      {material.used ? "Used" : "Not used"}
+                    </span>
+                  </li>
+                ))}
               </ul>
             </div>
           )}
           {report.photos.length > 0 && (
-            <div>
-              <p className="text-sm font-bold text-muted-foreground">Photos</p>
-              <div className="mt-2 grid grid-cols-3 gap-2">
-                {report.photos.map((photo) => <img key={photo.id} src={photo.url} alt="Report attachment" className="aspect-square rounded-xl object-cover" />)}
+            <div className="p-5">
+              <p className="text-xs font-medium text-muted-foreground">Photos added to the report</p>
+              <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {report.photos.map((photo) => (
+                  <img key={photo.id} src={photo.url} alt="Report attachment" className="aspect-square rounded-lg object-cover" />
+                ))}
               </div>
             </div>
           )}
-          {report.followUpNeeded && <p className="font-semibold">Follow-up: {report.followUpText || "Needed"}</p>}
-          {(report.startedAt || report.endedAt) && <p className="font-semibold">Time: {report.startedAt || "—"} to {report.endedAt || "—"}</p>}
-          <p className="text-sm text-muted-foreground">
-            {report.submittedAt ? `Submitted ${formatTime(report.submittedAt)}` : "Draft saved"}
-            {report.reviewedAt && ` · Reviewed ${formatTime(report.reviewedAt)}`}
-          </p>
-          {report.status === "submitted" && (
-            <FieldButton variant="success" onClick={() => void markReportReviewed(report.id)}>
-              <CheckCircle2 className="size-5" /> Mark as reviewed
-            </FieldButton>
+          {report.followUpNeeded && (
+            <div className="bg-change-surface p-5">
+              <p className="text-xs font-semibold text-change-foreground">Follow-up needed</p>
+              <p className="mt-1 font-medium">{report.followUpText || "No details given"}</p>
+            </div>
           )}
+          <div className="flex flex-wrap gap-x-6 gap-y-1 p-5 text-sm text-muted-foreground">
+            {(report.startedAt || report.endedAt) && (
+              <span>
+                Time on site: <span className="font-semibold text-foreground">{report.startedAt || "—"} – {report.endedAt || "—"}</span>
+              </span>
+            )}
+            <span>{report.submittedAt ? `Submitted ${formatTime(report.submittedAt)}` : "Draft, not submitted yet"}</span>
+            {report.reviewedAt && <span>Reviewed {formatTime(report.reviewedAt)}</span>}
+            {meaning && <span>{meaning}</span>}
+          </div>
         </div>
       )}
+      {(job.files ?? []).some((file) => file.kind === "photo") && (
+        <p className="text-sm font-medium text-muted-foreground">Site photos for this job are under Files.</p>
+      )}
     </section>
-    <div className="grid gap-3 sm:grid-cols-2"><FieldButton variant="tile" disabled><ClipboardCheck className="size-6" />Ready check · Not available yet</FieldButton><FieldButton variant="tile" disabled><Mic className="size-6" />Report · Technician only</FieldButton></div>
-    {!job.cancellation && <RemoveJobPanel jobId={job.id} />}
-  </AppShell>;
+  );
+}
+
+/** Action bar: review a submitted report first, otherwise edit the job. */
+function SupervisorAction({ job, report }: { job: Job; report: JobReport | undefined }) {
+  const { markReportReviewed } = useTechnician();
+  const [busy, setBusy] = useState(false);
+  if (report?.status === "submitted") {
+    return (
+      <ActionBarContent hint={`${technicianName(report.technicianId)} submitted the report`}>
+        <FieldButton
+          variant="success"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await markReportReviewed(report.id);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <CheckCircle2 className="size-5" />
+          {busy ? "Saving…" : "Mark report as reviewed"}
+        </FieldButton>
+      </ActionBarContent>
+    );
+  }
+  if (job.cancellation) return null;
+  return (
+    <ActionBarContent hint="Change the plan, tasks or technician. The technician is notified.">
+      <FieldButton asChild>
+        <Link to="/supervisor/job/$jobId/edit" params={{ jobId: job.id }}>
+          <Pencil className="size-5" />
+          Edit job
+        </Link>
+      </FieldButton>
+    </ActionBarContent>
+  );
 }

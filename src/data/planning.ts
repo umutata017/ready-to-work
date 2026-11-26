@@ -1,4 +1,5 @@
 import type { Job, JobSchedule } from "./jobs";
+import { isInProgress } from "./progress";
 
 /** What the job form edits: a calendar date plus start and end times, as the inputs give them. */
 export type ScheduleDraft = { date: string; start: string; end: string }; // "2026-11-17", "08:00", "12:30"
@@ -135,4 +136,69 @@ export function findOverlaps(jobs: Job[]): Map<string, Job[]> {
     if (clashes.length) overlaps.set(job.id, clashes);
   }
   return overlaps;
+}
+
+/**
+ * How the technician's job list is split up:
+ * - today: planned today and not finished, including work already started today
+ * - inProgress: work started ("Start work") and not finished, planned on another day
+ * - upcoming: planned later and not finished
+ * - unplanned: no date yet and not finished
+ * - earlier: planned on a past day but not finished (needs attention)
+ * - completed: done, whatever the date
+ * Cancelled jobs stay in their day's group so the technician still sees the red notice.
+ * Lists are in time order; earlier and completed show the most recent first.
+ */
+export function groupJobsForList(jobs: Job[], now = new Date()) {
+  const inProgress: Job[] = [];
+  const today: Job[] = [];
+  const upcoming: Job[] = [];
+  const unplanned: Job[] = [];
+  const earlier: Job[] = [];
+  const completed: Job[] = [];
+  for (const job of jobs) {
+    if (job.status === "done" && !job.cancellation) completed.push(job);
+    else if (job.schedule && isSameDay(new Date(job.schedule.start), now)) today.push(job);
+    else if (isInProgress(job)) inProgress.push(job);
+    else if (!job.schedule) unplanned.push(job);
+    else {
+      const start = new Date(job.schedule.start);
+      if (isSameDay(start, now)) today.push(job);
+      else if (start > startOfDay(now)) upcoming.push(job);
+      else earlier.push(job);
+    }
+  }
+  const start = (job: Job) => job.schedule?.start ?? "";
+  const ascending = (a: Job, b: Job) => start(a).localeCompare(start(b));
+  inProgress.sort(ascending);
+  today.sort(ascending);
+  upcoming.sort(ascending);
+  earlier.sort((a, b) => ascending(b, a));
+  completed.sort((a, b) => ascending(b, a));
+  return { inProgress, today, upcoming, unplanned, earlier, completed };
+}
+
+export function startOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), 1);
+}
+
+/** First day of the month `months` away from the month of `date`. */
+export function addMonths(date: Date, months: number): Date {
+  return new Date(date.getFullYear(), date.getMonth() + months, 1);
+}
+
+/** "November 2026" */
+export function formatMonth(date: Date): string {
+  return date.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+}
+
+/** Every day a month calendar shows: whole weeks, Monday first, covering the whole month. */
+export function monthGridDays(month: Date): Date[] {
+  const first = startOfMonth(month);
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0);
+  const start = startOfWeek(first);
+  const end = addDays(startOfWeek(last), 6);
+  const days: Date[] = [];
+  for (let day = start; day <= end; day = addDays(day, 1)) days.push(day);
+  return days;
 }

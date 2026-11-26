@@ -60,18 +60,18 @@ export function FilesPanel({ job, role }: { job: Job; role: "technician" | "supe
 
   return (
     <section aria-label="Files" className="space-y-3">
-      <h2 className="text-sm font-extrabold uppercase tracking-widest text-muted-foreground">
+      <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
         Files
       </h2>
 
       {files.length === 0 && (
-        <p className="rounded-2xl border border-border bg-card px-4 py-3 font-semibold text-muted-foreground">
+        <p className="rounded-2xl border border-border bg-card shadow-card px-4 py-3 font-medium text-muted-foreground">
           No files attached yet.
         </p>
       )}
 
       {files.length > 0 && (
-        <ul className="divide-y divide-border rounded-3xl border border-border bg-card">
+        <ul className="divide-y divide-border rounded-3xl border border-border bg-card shadow-card">
           {files.map((file) => (
             <FileRow
               key={file.id}
@@ -101,7 +101,7 @@ export function FilesPanel({ job, role }: { job: Job; role: "technician" | "supe
             <Upload className="size-5" />
             {progress ?? "Upload a file"}
           </FieldButton>
-          <p className="text-sm font-semibold text-muted-foreground">
+          <p className="text-sm font-medium text-muted-foreground">
             Excel, PDF, Word, drawings and other files, up to 20 MB each.
           </p>
         </>
@@ -141,7 +141,7 @@ function FileRow({ file, canRemove }: { file: JobFile; canRemove: boolean }) {
         <Icon className="mt-0.5 size-7 shrink-0 text-brand-ink" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="break-all font-bold leading-snug">{file.name}</p>
-          <p className="text-sm font-semibold text-muted-foreground">
+          <p className="text-sm font-medium text-muted-foreground">
             {formatFileSize(file.sizeBytes)} · {requesterName(file.uploadedBy)} ·{" "}
             {formatTime(file.createdAt)}
           </p>

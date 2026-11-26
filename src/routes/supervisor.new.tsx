@@ -1,7 +1,6 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { AppShell } from "@/components/field/AppShell";
-import { FieldButton } from "@/components/field/FieldButton";
+import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { JobForm, emptyJobInput } from "@/components/field/JobForm";
 import { useTechnician } from "@/state/technician";
 
@@ -24,15 +23,12 @@ function NewJob() {
   return (
     <AppShell
       title="New job"
-      eyebrow="Supervisor"
+      subtitle="Plan a job and assign a technician"
       wide
-      bottom={
-        <FieldButton asChild variant="tile" className="flex-row text-base">
-          <Link to="/supervisor">
-            <ArrowLeft className="size-6" />
-            Back to all jobs
-          </Link>
-        </FieldButton>
+      backLink={
+        <Link to="/supervisor" className={headerBackClass}>
+          <ArrowLeft className="size-5" /> Jobs
+        </Link>
       }
     >
       <JobForm

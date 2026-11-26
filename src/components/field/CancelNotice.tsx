@@ -6,7 +6,7 @@ import { formatTime } from "@/data/store";
 export function CancelNotice({ cancellation }: { cancellation: Cancellation }) {
   return (
     <section
-      className="rounded-3xl border-2 border-cancel-border bg-cancel-surface p-5 text-cancel-foreground"
+      className="rounded-3xl border border-cancel-border bg-cancel-surface p-5 text-cancel-foreground"
       aria-live="polite"
     >
       <div className="flex items-center gap-2">

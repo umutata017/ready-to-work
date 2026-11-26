@@ -15,10 +15,15 @@ import {
 } from "./jobs";
 
 /** What a job card shows: cancellation wins over an unseen update, which wins over the stored status. */
-export type DisplayStatus = "cancelled" | "updated" | Job["status"];
+export type DisplayStatus = "cancelled" | "updated" | "in-progress" | Job["status"];
 
 export type ReportStatus = "draft" | "submitted" | "reviewed";
-export type ReportProblem = { tag: string; note?: string };
+export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
+  draft: "In progress",
+  submitted: "To review",
+  reviewed: "Reviewed",
+};
+export type ReportProblem = { tag: string; note?: string | undefined };
 export type ReportMaterial = { name: string; used: boolean; isExtra: boolean };
 export type ReportPhoto = { id: string; storagePath: string; url: string; createdAt: string };
 export type JobReport = {
@@ -31,12 +36,12 @@ export type JobReport = {
   materials: ReportMaterial[];
   photos: ReportPhoto[];
   followUpNeeded: boolean;
-  followUpText?: string;
-  startedAt?: string;
-  endedAt?: string;
+  followUpText?: string | undefined;
+  startedAt?: string | undefined;
+  endedAt?: string | undefined;
   status: ReportStatus;
-  submittedAt?: string;
-  reviewedAt?: string;
+  submittedAt?: string | undefined;
+  reviewedAt?: string | undefined;
   createdAt: string;
   updatedAt: string;
 };
@@ -61,6 +66,7 @@ export function reportSubmissionReady(input: Pick<ReportDraftInput, "notes" | "n
 export function displayStatus(job: Job, hasOpenUpdate: boolean): DisplayStatus {
   if (job.cancellation) return "cancelled";
   if (hasOpenUpdate) return "updated";
+  if (job.status === "ready" && typeof job.startedAt === "string") return "in-progress";
   return job.status;
 }
 
@@ -109,6 +115,7 @@ type JobRow = {
   cancel_reason?: CancelReason | null;
   cancel_note?: string | null;
   cancelled_at?: string | null;
+  started_at?: string | null; // missing until the job-start migration is applied
 };
 
 type TaskRow = { id: string; job_id: string; label: string; position: number };
@@ -133,6 +140,8 @@ type UpdateRow = {
   notify: boolean;
   created_at: string;
   seen_at: string | null;
+  actor?: string | null; // missing until the actor migration is applied
+  seen_by?: string | null;
 };
 type ReportRow = {
   id: string;
@@ -237,12 +246,27 @@ function throwIfError(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
 }
 
+function isMissingColumn(error: { message: string } | null, column: string): boolean {
+  // PostgREST: 'col' column … schema cache; Postgres: column "col" … does not exist.
+  return Boolean(error && (error.message.includes("'" + column + "'") || error.message.includes('"' + column + '"')));
+}
+
+type UpdateInsert = Record<string, unknown>;
+
+/** Writes history rows. Before the actor migration is run, retries without the actor column. */
+async function insertUpdates(rows: UpdateInsert | UpdateInsert[]): Promise<{ error: { message: string } | null }> {
+  const first = await supabase.from("job_updates").insert(rows);
+  if (!isMissingColumn(first.error, "actor")) return first;
+  const strip = ({ actor: _actor, ...rest }: UpdateInsert) => rest;
+  return supabase.from("job_updates").insert(Array.isArray(rows) ? rows.map(strip) : strip(rows));
+}
+
 function createPhotoStorageId(): string {
   const bytes = new Uint8Array(16);
   if (globalThis.crypto?.getRandomValues) {
     globalThis.crypto.getRandomValues(bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
     const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
@@ -303,6 +327,7 @@ function mapJob(
         : undefined,
     jobType: job.job_type,
     status: job.status,
+    startedAt: "started_at" in job ? (job.started_at ? new Date(job.started_at).toISOString() : null) : undefined,
     tasks: tasks
       .filter((task) => task.job_id === job.id)
       .sort((a, b) => a.position - b.position)
@@ -347,6 +372,8 @@ function mapJob(
         message: update.message ?? undefined,
         notify: update.notify,
         seenAt: update.seen_at ?? undefined,
+        actor: update.actor ?? undefined,
+        seenBy: update.seen_by ?? undefined,
       })),
   };
 }
@@ -830,10 +857,11 @@ export async function createJob(input: NewJobInput, at = new Date().toISOString(
   if (items.length) throwIfError((await supabase.from("required_items").insert(items)).error);
   throwIfError(
     (
-      await supabase.from("job_updates").insert({
+      await insertUpdates({
         id: `${id}-u1`,
         job_id: id,
         kind: "created",
+        actor: "supervisor",
         field: "Job",
         old_value: "",
         new_value: input.project,
@@ -859,6 +887,7 @@ export async function editJob(
   const entries: Array<Record<string, unknown>> = [];
   const updates = {
     kind: "edited" as const,
+    actor: "supervisor",
     message: opts.message?.trim() || null,
     notify: opts.notify,
     job_id: id,
@@ -945,7 +974,7 @@ export async function editJob(
   }
   if (Object.keys(jobChanges).length)
     throwIfError((await supabase.from("jobs").update(jobChanges).eq("id", id)).error);
-  if (entries.length) throwIfError((await supabase.from("job_updates").insert(entries)).error);
+  if (entries.length) throwIfError((await insertUpdates(entries)).error);
 }
 
 async function replaceTasks(jobId: string, labels: string[]): Promise<void> {
@@ -1023,10 +1052,11 @@ export async function reassignJob(
   );
   throwIfError(
     (
-      await supabase.from("job_updates").insert({
+      await insertUpdates({
         id: `${id}-u-${Date.now()}`,
         job_id: id,
         kind: "reassigned",
+        actor: "supervisor",
         field: "Assigned technician",
         old_value: technicianName(job.technicianId),
         new_value: technicianName(technicianId),
@@ -1056,10 +1086,11 @@ export async function cancelJob(
   );
   throwIfError(
     (
-      await supabase.from("job_updates").insert({
+      await insertUpdates({
         id: `${id}-u-${Date.now()}`,
         job_id: id,
         kind: "cancelled",
+        actor: "supervisor",
         field: "Job",
         old_value: "",
         new_value: CANCEL_REASON_LABELS[reason],
@@ -1072,17 +1103,16 @@ export async function cancelJob(
   );
 }
 
-export async function markJobUpdatesSeen(id: string, at = new Date().toISOString()): Promise<void> {
-  throwIfError(
-    (
-      await supabase
-        .from("job_updates")
-        .update({ seen_at: at })
-        .eq("job_id", id)
-        .eq("notify", true)
-        .is("seen_at", null)
-    ).error,
-  );
+export async function markJobUpdatesSeen(
+  id: string,
+  technicianId?: string,
+  at = new Date().toISOString(),
+): Promise<void> {
+  const mark = (fields: Record<string, unknown>) =>
+    supabase.from("job_updates").update(fields).eq("job_id", id).eq("notify", true).is("seen_at", null);
+  let { error } = await mark(technicianId ? { seen_at: at, seen_by: technicianId } : { seen_at: at });
+  if (isMissingColumn(error, "seen_by")) ({ error } = await mark({ seen_at: at }));
+  throwIfError(error);
 }
 
 export async function updateRequiredItem(
@@ -1114,7 +1144,11 @@ export async function updateWorkspaceAvailability(
   );
 }
 
-export async function markJobReady(id: string, at = new Date().toISOString()): Promise<void> {
+export async function markJobReady(
+  id: string,
+  technicianId?: string,
+  at = new Date().toISOString(),
+): Promise<void> {
   const job = (await getJobs()).find((candidate) => candidate.id === id);
   if (!job) throw new Error(`Job ${id} was not found.`);
   const summary = readyCheckSummary(job);
@@ -1124,14 +1158,52 @@ export async function markJobReady(id: string, at = new Date().toISOString()): P
   throwIfError((await supabase.from("jobs").update({ status: "ready" }).eq("id", id)).error);
   throwIfError(
     (
-      await supabase.from("job_updates").insert({
+      await insertUpdates({
         id: `${id}-ready-${Date.now()}`,
         job_id: id,
         kind: "ready",
+        actor: technicianId ?? null,
         field: "Ready check",
         old_value: job.status,
         new_value: "Ready",
         notify: false,
+        created_at: at,
+      })
+    ).error,
+  );
+}
+
+/** Technician taps "Start work" after a passed ready check; records when work began. */
+export async function startJob(
+  id: string,
+  technicianId: string,
+  at = new Date().toISOString(),
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("jobs")
+    .update({ started_at: at })
+    .eq("id", id)
+    .eq("status", "ready")
+    .is("started_at", null)
+    .is("cancel_reason", null)
+    .select("id")
+    .maybeSingle();
+  if (isMissingColumn(error, "started_at")) {
+    throw new Error("Starting work is not set up in the database yet. Run the job-start migration.");
+  }
+  throwIfError(error);
+  if (!data) throw new Error("Only a job that passed its ready check can be started.");
+  throwIfError(
+    (
+      await insertUpdates({
+        id: `${id}-start-${Date.now()}`,
+        job_id: id,
+        kind: "started",
+        field: "Work",
+        old_value: "Ready",
+        new_value: "In progress",
+        notify: false,
+        actor: technicianId,
         created_at: at,
       })
     ).error,

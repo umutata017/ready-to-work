@@ -73,7 +73,7 @@ function Logo({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-3 ${className}`}>
       <img src="/advantiq-mark.png" alt="" width={342} height={192} className="h-8 w-auto" />
-      <span className="font-display text-lg tracking-[0.22em] text-foreground">ADVANTIQ</span>
+      <span className="font-[family-name:var(--font-brand)] text-lg tracking-[0.22em] text-foreground">ADVANTIQ</span>
     </span>
   );
 }
@@ -149,7 +149,7 @@ function PhonePreview() {
     <div className="relative mx-auto w-full max-w-sm" aria-label="Preview of the AdvantiQ technician app" role="img">
       <div className="rounded-[2.75rem] border-[10px] border-foreground bg-background p-5 shadow-[0_30px_80px_-30px_oklch(0.207_0.052_272.9/0.45)]">
         <div className="flex items-center justify-between">
-          <span className="font-display text-sm tracking-widest text-brand-ink">ADVANTIQ</span>
+          <span className="font-[family-name:var(--font-brand)] text-sm tracking-widest text-brand-ink">ADVANTIQ</span>
           <span className="rounded-full border border-input px-3 py-1 text-xs font-bold">Technician A</span>
         </div>
         <p className="mt-4 font-display text-2xl">My jobs</p>

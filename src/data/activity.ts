@@ -1,0 +1,199 @@
+import {
+  actorName,
+  partOrderCode,
+  requesterName,
+  technicianName,
+  type Job,
+} from "./jobs";
+import { formatClock, relativeDayLabel } from "./planning";
+import type { JobReport } from "./store";
+
+/**
+ * One line in a job's activity feed, built only from data that is stored:
+ * the update history, the report, part orders and uploaded files. Nothing is made up —
+ * events without a stored time are left out, and "by" is only filled in when the record
+ * says who it was (or when only one role can do that action in the app, e.g. edits).
+ */
+export type ActivityTone = "info" | "success" | "attention" | "danger";
+export type ActivityIcon =
+  | "created"
+  | "edited"
+  | "assigned"
+  | "ready"
+  | "started"
+  | "cancelled"
+  | "seen"
+  | "report"
+  | "reviewed"
+  | "part"
+  | "delivered"
+  | "file"
+  | "photo";
+
+export type ActivityItem = {
+  id: string;
+  at: string;
+  title: string;
+  detail?: string | undefined;
+  /** Shown as "from → to" when both are known. */
+  change?: { from: string; to: string } | undefined;
+  note?: string | undefined;
+  by?: string | undefined;
+  tone: ActivityTone;
+  icon: ActivityIcon;
+  /** An update the technician has not confirmed yet. */
+  unseen?: boolean | undefined;
+};
+
+const STATUS_WORDS: Record<string, string> = {
+  "not-started": "Not started",
+  ready: "Ready",
+  done: "Done",
+  Ready: "Ready",
+};
+
+const SUPERVISOR = "Supervisor";
+
+export function buildActivity(job: Job, report?: JobReport): ActivityItem[] {
+  const items: ActivityItem[] = [];
+
+  for (const entry of job.history) {
+    switch (entry.kind) {
+      case "created":
+        items.push({ id: entry.id, at: entry.at, title: "Job created", detail: entry.newValue, by: actorName(entry.actor) ?? SUPERVISOR, tone: "info", icon: "created" });
+        break;
+      case "assigned":
+      case "reassigned":
+        items.push({
+          id: entry.id,
+          at: entry.at,
+          title: entry.kind === "assigned" ? "Technician assigned" : "Technician changed",
+          change: entry.oldValue ? { from: entry.oldValue, to: entry.newValue } : undefined,
+          detail: entry.oldValue ? undefined : entry.newValue,
+          note: entry.message,
+          by: actorName(entry.actor) ?? SUPERVISOR,
+          tone: "info",
+          icon: "assigned",
+        });
+        break;
+      case "edited":
+        items.push({
+          id: entry.id,
+          at: entry.at,
+          title: `${entry.field} changed`,
+          change: entry.oldValue ? { from: entry.oldValue, to: entry.newValue } : undefined,
+          detail: entry.oldValue ? undefined : entry.newValue,
+          note: entry.message,
+          by: actorName(entry.actor) ?? SUPERVISOR,
+          tone: "attention",
+          icon: "edited",
+          unseen: entry.notify && !entry.seenAt,
+        });
+        break;
+      case "ready":
+        items.push({
+          id: entry.id,
+          at: entry.at,
+          title: "Ready check completed",
+          change: { from: STATUS_WORDS[entry.oldValue] ?? entry.oldValue, to: STATUS_WORDS[entry.newValue] ?? entry.newValue },
+          by: actorName(entry.actor) ?? "Technician",
+          tone: "success",
+          icon: "ready",
+        });
+        break;
+      case "started":
+        items.push({
+          id: entry.id,
+          at: entry.at,
+          title: "Work started",
+          change: { from: entry.oldValue || "Ready", to: entry.newValue || "In progress" },
+          by: actorName(entry.actor) ?? "Technician",
+          tone: "info",
+          icon: "started",
+        });
+        break;
+      case "cancelled":
+        items.push({
+          id: entry.id,
+          at: entry.at,
+          title: "Job cancelled",
+          detail: entry.newValue,
+          note: entry.message,
+          by: actorName(entry.actor) ?? SUPERVISOR,
+          tone: "danger",
+          icon: "cancelled",
+        });
+        break;
+    }
+    // Confirmation of an update is its own event, at the moment it was seen.
+    if (entry.seenAt && entry.kind !== "created") {
+      items.push({
+        id: `${entry.id}-seen`,
+        at: entry.seenAt,
+        title: "Update seen",
+        detail: entry.field,
+        by: actorName(entry.seenBy) ?? "Technician",
+        tone: "success",
+        icon: "seen",
+      });
+    }
+  }
+
+  if (report?.submittedAt) {
+    items.push({
+      id: `${report.id}-submitted`,
+      at: report.submittedAt,
+      title: "Report submitted",
+      detail: report.nothingToReport ? "Nothing to report" : report.followUpNeeded ? "Follow-up needed" : undefined,
+      by: technicianName(report.technicianId),
+      tone: "success",
+      icon: "report",
+    });
+  }
+  if (report?.reviewedAt) {
+    items.push({ id: `${report.id}-reviewed`, at: report.reviewedAt, title: "Report reviewed", by: SUPERVISOR, tone: "success", icon: "reviewed" });
+  }
+
+  for (const order of job.parts ?? []) {
+    const what = `${partOrderCode(job, order)} · ${order.part} × ${order.quantity}`;
+    items.push({ id: `${order.id}-requested`, at: order.createdAt, title: "Part requested", detail: what, note: order.note, by: requesterName(order.requestedBy), tone: "info", icon: "part" });
+    if (order.orderedAt) {
+      items.push({ id: `${order.id}-ordered`, at: order.orderedAt, title: "Part ordered", detail: what, by: SUPERVISOR, tone: "info", icon: "part" });
+    }
+    if (order.deliveredAt) {
+      items.push({ id: `${order.id}-delivered`, at: order.deliveredAt, title: "Part delivered", detail: what, by: SUPERVISOR, tone: "success", icon: "delivered" });
+    }
+    if (order.cancelledAt) {
+      items.push({
+        id: `${order.id}-cancelled`,
+        at: order.cancelledAt,
+        title: "Part order cancelled",
+        detail: what,
+        tone: "danger",
+        icon: "cancelled",
+      });
+    }
+  }
+
+  for (const file of job.files ?? []) {
+    items.push({
+      id: `${file.id}-uploaded`,
+      at: file.createdAt,
+      title: file.kind === "photo" ? "Photo added" : "File uploaded",
+      detail: file.kind === "photo" ? undefined : file.name,
+      by: requesterName(file.uploadedBy),
+      tone: "info",
+      icon: file.kind === "photo" ? "photo" : "file",
+    });
+  }
+
+  return items.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+}
+
+/** "Today, 08:42", "Yesterday, 17:10", "Mon 16 Nov, 09:00". */
+export function formatActivityTime(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${relativeDayLabel(date, now)}, ${formatClock(date)}`;
+}
+

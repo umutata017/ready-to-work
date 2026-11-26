@@ -15,7 +15,7 @@ import {
 import type { DisplayStatus } from "@/data/store";
 import { cn } from "@/lib/utils";
 import { FieldButton } from "./FieldButton";
-import { statusLabel, statusStyle } from "./JobCard";
+import { StatusBadge } from "./JobCard";
 
 type DetailPath = "/job/$jobId" | "/supervisor/job/$jobId";
 
@@ -61,7 +61,7 @@ export function Agenda({
           </FieldButton>
           <div className="text-center">
             <p className="font-display text-xl leading-tight">{formatWeekRange(weekStart)}</p>
-            <p className="text-sm font-semibold text-muted-foreground">
+            <p className="text-sm font-medium text-muted-foreground">
               {plannedThisWeek === 0
                 ? "Nothing planned"
                 : `${plannedThisWeek} ${plannedThisWeek === 1 ? "job" : "jobs"} planned`}
@@ -95,7 +95,7 @@ export function Agenda({
           <section key={day.toISOString()} aria-label={formatLongDay(day)} className="space-y-2">
             <h2
               className={cn(
-                "flex items-center gap-2 text-sm font-extrabold uppercase tracking-widest",
+                "flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em]",
                 isToday ? "text-foreground" : "text-muted-foreground",
               )}
             >
@@ -107,7 +107,7 @@ export function Agenda({
               )}
             </h2>
             {dayJobs.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-border px-4 py-3 text-sm font-semibold text-muted-foreground">
+              <p className="rounded-xl border border-dashed border-border px-4 py-2.5 text-sm font-medium text-muted-foreground">
                 No jobs planned
               </p>
             ) : (
@@ -131,7 +131,7 @@ export function Agenda({
 
       {unplanned.length > 0 && (
         <section aria-label="Not planned yet" className="space-y-2">
-          <h2 className="text-sm font-extrabold uppercase tracking-widest text-muted-foreground">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             Not planned yet
           </h2>
           <ol className="space-y-2">
@@ -153,7 +153,7 @@ export function Agenda({
   );
 }
 
-function AgendaEntry({
+export function AgendaEntry({
   job,
   status,
   detailPath,
@@ -172,7 +172,7 @@ function AgendaEntry({
       to={detailPath}
       params={{ jobId: job.id }}
       className={cn(
-        "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 rounded-2xl border-2 p-4 text-foreground transition hover:border-input",
+        "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-3 rounded-2xl border p-4 text-foreground transition hover:border-input",
         cancelled
           ? "border-cancel-border bg-cancel-surface"
           : status === "updated"
@@ -198,14 +198,7 @@ function AgendaEntry({
             </p>
             <p className="break-words text-lg font-bold leading-snug">{job.project}</p>
           </div>
-          <span
-            className={cn(
-              "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold",
-              statusStyle[status],
-            )}
-          >
-            {statusLabel[status]}
-          </span>
+          <StatusBadge status={status} />
         </div>
         <p className="flex items-center gap-1.5 text-sm font-semibold">
           <MapPin className="size-4 shrink-0" />

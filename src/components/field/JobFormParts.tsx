@@ -40,7 +40,7 @@ export function TaskListEditor({ tasks, onChange }: { tasks: string[]; onChange:
           type="button"
           variant="tile"
           onClick={() => onChange([...tasks, ""])}
-          className="min-h-tap flex-row border-2 border-dashed border-border px-4 py-3 text-base"
+          className="min-h-tap flex-row border border-dashed border-border px-4 py-3 text-base"
         >
           <Plus className="size-5" /> Add task
         </FieldButton>
@@ -91,7 +91,7 @@ export function ItemListEditor({ items, onChange }: { items: ItemDraft[]; onChan
           type="button"
           variant="tile"
           onClick={() => onChange([...items, { label: "", kind: "equipment" }])}
-          className="min-h-tap flex-row border-2 border-dashed border-border px-4 py-3 text-base"
+          className="min-h-tap flex-row border border-dashed border-border px-4 py-3 text-base"
         >
           <Plus className="size-5" /> Add item
         </FieldButton>
