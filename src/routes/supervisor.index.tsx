@@ -15,6 +15,7 @@ import { FieldButton } from "@/components/field/FieldButton";
 import { FieldSelect, TextInput } from "@/components/field/inputs";
 import { JobCard } from "@/components/field/JobCard";
 import { useSupervisorNav } from "@/components/field/AppNav";
+import { ReadinessBoard } from "@/components/field/ReadinessBoard";
 import { SummaryTiles } from "@/components/field/SummaryTiles";
 import { technicians } from "@/data/jobs";
 import { formatLongDay, isSameDay } from "@/data/planning";
@@ -111,6 +112,7 @@ function SupervisorJobs() {
           },
         ]}
       />
+      <ReadinessBoard jobs={jobs} hasOpenUpdate={(job) => Boolean(openUpdate(job))} />
       <section className="space-y-2" aria-label="Filter jobs">
         <div className="flex items-center gap-2">
           <div className="relative min-w-0 flex-1">

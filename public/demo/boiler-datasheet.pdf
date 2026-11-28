@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 888 >>
+stream
+1 w 0 0 0 RG
+BT /F2 22 Tf 60 520 Td (BOILER DATASHEET) Tj ET
+BT /F1 12 Tf 60 495 Td (Condensing boiler HR 45 kW - for Van Dijk Facilities, Boiler room) Tj ET
+60 480 m 782 480 l S
+BT /F1 12 Tf 60 450 Td (Nominal output) Tj ET
+BT /F2 12 Tf 330 450 Td (45 kW) Tj ET
+BT /F1 12 Tf 60 424 Td (Flue diameter) Tj ET
+BT /F2 12 Tf 330 424 Td (150 mm (concentric)) Tj ET
+BT /F1 12 Tf 60 398 Td (Gas connection) Tj ET
+BT /F2 12 Tf 330 398 Td (3/4 inch) Tj ET
+BT /F1 12 Tf 60 372 Td (Flow / return) Tj ET
+BT /F2 12 Tf 330 372 Td (1 1/4 inch) Tj ET
+BT /F1 12 Tf 60 346 Td (Max. operating pressure) Tj ET
+BT /F2 12 Tf 330 346 Td (3 bar) Tj ET
+BT /F1 12 Tf 60 320 Td (Weight (empty)) Tj ET
+BT /F2 12 Tf 330 320 Td (68 kg) Tj ET
+BT /F1 12 Tf 60 294 Td (Electrical) Tj ET
+BT /F2 12 Tf 330 294 Td (230 V, 120 W) Tj ET
+BT /F1 10 Tf 60 200 Td (Keep 50 cm free in front of the boiler for service access.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000001190 00000 n 
+0000001260 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1335
+%%EOF

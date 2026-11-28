@@ -1,0 +1,57 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 869 >>
+stream
+1 w 0 0 0 RG
+20 20 802 555 re S
+582 20 240 110 re S
+582 95 m 822 95 l S
+582 60 m 822 60 l S
+BT /F2 14 Tf 592 105 Td (FLUE LAYOUT - BOILER ROOM) Tj ET
+BT /F1 10 Tf 592 72 Td (Van Dijk Facilities - Industrieweg 14, Utrecht) Tj ET
+BT /F2 12 Tf 592 36 Td (Job J26-0001    Scale 1:50    Rev B) Tj ET
+3 w 80 120 m 520 120 l 520 520 l 80 520 l h S
+1.5 w 140 160 90 120 re S
+BT /F2 11 Tf 158 215 Td (BOILER) Tj ET
+2 w 0.1 0.3 0.8 RG
+185 280 m 185 340 l 340 400 l 340 520 l S
+328 520 24 18 re S
+0 0 0 RG
+BT /F2 10 Tf 358 505 Td (FLUE 150 mm) Tj ET
+BT /F1 9 Tf 358 492 Td (outlet through roof at 12 m) Tj ET
+0.5 w 520 470 m 340 470 l S
+BT /F1 9 Tf 412 476 Td (360 cm) Tj ET
+BT /F2 11 Tf 600 200 Td (NOTES) Tj ET
+BT /F1 9 Tf 600 182 Td (Access: 15 m scissor lift (ceiling higher than measured).) Tj ET
+BT /F1 9 Tf 600 166 Td (Rev B: flue moved 40 cm left to clear the beam.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000001171 00000 n 
+0000001241 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+1316
+%%EOF

@@ -7,6 +7,7 @@ import {
   type JobFile,
   type PartOrderStatus,
   type UpdateEntry,
+  type WorkspaceState,
 } from "@/data/jobs";
 import {
   cancelJob as storeCancelJob,
@@ -14,6 +15,7 @@ import {
   createPartOrder,
   deleteJobFile,
   setPartOrderStatus as storeSetPartOrderStatus,
+  markDeliverySeen as storeMarkDeliverySeen,
   uploadJobFile,
   editJob as storeEditJob,
   getJobs,
@@ -28,10 +30,12 @@ import {
   saveReportDraft as storeSaveReportDraft,
   submitReport as storeSubmitReport,
   updateRequiredItem,
-  updateWorkspaceAvailability,
+  setWorkspace as storeSetWorkspace,
   reassignJob as storeReassignJob,
   resetDemoData as storeResetDemoData,
   startJob as storeStartJob,
+  confirmDocument as storeConfirmDocument,
+  type DocumentUpload,
   type JobChanges,
   type NewJobInput,
   type NewPartOrderInput,
@@ -41,6 +45,7 @@ import {
 
 const DEFAULT_TECHNICIAN_ID = "tech-a";
 const TECHNICIAN_KEY = "advantiq.technicianId";
+const SEEN_DELIVERIES_KEY = "advantiq.seenDeliveries";
 
 export type Connection = "online" | "offline" | "reconnecting";
 
@@ -63,7 +68,8 @@ type TechnicianContextValue = {
     itemId: string,
     status: "unknown" | "available" | "missing",
   ) => Promise<void>;
-  updateWorkspaceAvailability: (jobId: string, available: boolean) => Promise<void>;
+  /** Workspace free / not free; by this device's technician unless `by` says otherwise ("supervisor"). */
+  setWorkspace: (jobId: string, state: WorkspaceState, options?: { by?: string | undefined; note?: string | undefined }) => Promise<void>;
   markJobReady: (jobId: string) => Promise<void>;
   /** "Start work" after the ready check; records the start time. */
   startJob: (jobId: string) => Promise<void>;
@@ -82,13 +88,20 @@ type TechnicianContextValue = {
   /** Returns the new order's number within the job (1 → "-P1"). */
   orderPart: (jobId: string, input: NewPartOrderInput) => Promise<number>;
   setPartOrderStatus: (orderId: string, status: PartOrderStatus) => Promise<void>;
+  /** Delivered part orders seen on this device (also counted before the delivery-seen migration). */
+  seenDeliveries: ReadonlySet<string>;
+  /** The technician looked at a delivered part: the green "arrived" count goes down by one. */
+  markDeliverySeen: (orderId: string) => Promise<void>;
   uploadFile: (
     jobId: string,
     file: File,
     uploadedBy: string,
     kind?: JobFile["kind"],
+    document?: DocumentUpload,
   ) => Promise<void>;
   deleteFile: (file: JobFile) => Promise<void>;
+  /** The technician confirms having this new document version (false takes it back). */
+  confirmDocument: (fileId: string, confirmed: boolean) => Promise<void>;
   resetDemo: () => Promise<void>;
   saveReportDraft: (input: ReportDraftInput) => Promise<JobReport>;
   submitReport: (input: ReportDraftInput) => Promise<JobReport>;
@@ -101,6 +114,7 @@ const TechnicianContext = createContext<TechnicianContextValue | null>(null);
 
 export function TechnicianProvider({ children }: { children: ReactNode }) {
   const [technicianId, setTechnicianId] = useState(DEFAULT_TECHNICIAN_ID);
+  const [seenDeliveries, setSeenDeliveries] = useState<ReadonlySet<string>>(() => new Set());
   const [jobs, setJobs] = useState<Job[]>([]);
   const [reports, setReports] = useState<JobReport[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -121,6 +135,12 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       if (saved && technicians.some((technician) => technician.id === saved)) setTechnicianId(saved);
     } catch {
       // Storage unavailable: start with the default technician.
+    }
+    try {
+      const seen = JSON.parse(localStorage.getItem(SEEN_DELIVERIES_KEY) ?? "[]") as unknown;
+      if (Array.isArray(seen)) setSeenDeliveries(new Set(seen.filter((id): id is string => typeof id === "string")));
+    } catch {
+      // Nothing remembered on this device.
     }
   }, []);
 
@@ -312,8 +332,8 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
     markUpdateSeen: (jobId) => runMutation(() => markJobUpdatesSeen(jobId, technicianId)),
     updateRequiredItem: (jobId, itemId, status) =>
       runMutation(() => updateRequiredItem(jobId, itemId, status)),
-    updateWorkspaceAvailability: (jobId, available) =>
-      runMutation(() => updateWorkspaceAvailability(jobId, available)),
+    setWorkspace: (jobId, state, options) =>
+      runMutation(() => storeSetWorkspace(jobId, state, options?.by ?? technicianId, options?.note)),
     markJobReady: (jobId) => runMutation(() => markJobReady(jobId, technicianId)),
     startJob: (jobId) => runMutation(() => storeStartJob(jobId, technicianId)),
     createJob: async (input) => {
@@ -340,11 +360,29 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       await storeSetPartOrderStatus(orderId, status);
       await loadJobs();
     },
+    seenDeliveries,
+    markDeliverySeen: async (orderId) => {
+      // Count down straight away; the database catches up.
+      const next = new Set(seenDeliveries).add(orderId);
+      setSeenDeliveries(next);
+      try {
+        localStorage.setItem(SEEN_DELIVERIES_KEY, JSON.stringify([...next].slice(-200)));
+      } catch {
+        // Not remembered after a reload in private mode.
+      }
+      try {
+        if (await storeMarkDeliverySeen(orderId)) await loadJobs();
+      } catch (error) {
+        reportFailure(error, "The part could not be marked as seen.");
+      }
+    },
     // Like orders, file errors (too big, not set up) show next to the upload button.
-    uploadFile: async (jobId, file, uploadedBy, kind) => {
-      await uploadJobFile(jobId, file, uploadedBy, kind);
+    uploadFile: async (jobId, file, uploadedBy, kind, details) => {
+      await uploadJobFile(jobId, file, uploadedBy, kind, details);
       await loadJobs();
     },
+    confirmDocument: (fileId, confirmed) =>
+      runMutation(() => storeConfirmDocument(fileId, confirmed ? technicianId : null)),
     deleteFile: async (file) => {
       await deleteJobFile(file);
       await loadJobs();

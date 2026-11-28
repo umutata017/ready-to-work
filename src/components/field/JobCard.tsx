@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Clock, History, MapPin, Package } from "lucide-react";
+import { ChevronRight, Clock, DoorOpen, History, MapPin, Package } from "lucide-react";
 import { useMemo } from "react";
 import { buildActivity, formatActivityTime } from "@/data/activity";
 import {
@@ -78,6 +78,11 @@ export function JobCard({
   const toOrder = openOrders.filter((order) => order.status === "requested").length;
   const footer = openOrders.length > 0 || (supervisor && reportStatus);
   const latest = useMemo(() => buildActivity(job, report)[0], [job, report]);
+  // Before the work starts: is the workspace free? Only once the confirmation migration is applied.
+  const workspace =
+    job.workspace && !job.cancellation && job.status !== "done" && typeof job.startedAt !== "string"
+      ? job.workspace.state
+      : undefined;
 
   return (
     <Link
@@ -128,6 +133,24 @@ export function JobCard({
             <MapPin className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <dd className="min-w-0 truncate font-medium">{job.address}</dd>
           </div>
+          {workspace && (
+            <div
+              className={cn(
+                "flex items-center gap-2.5",
+                workspace === "free" ? "text-success" : workspace === "not-free" ? "text-cancel-foreground" : "text-change-foreground",
+              )}
+            >
+              <dt className="sr-only">Workspace</dt>
+              <DoorOpen className="size-4 shrink-0" aria-hidden />
+              <dd className="min-w-0 truncate font-semibold">
+                {workspace === "free"
+                  ? "Workspace confirmed free"
+                  : workspace === "not-free"
+                    ? `Workspace not free${job.workspace?.note ? `: ${job.workspace.note}` : ""}`
+                    : "Workspace not confirmed yet"}
+              </dd>
+            </div>
+          )}
           {latest && (
             <div className="flex items-center gap-2.5 text-muted-foreground">
               <dt className="sr-only">Latest activity</dt>

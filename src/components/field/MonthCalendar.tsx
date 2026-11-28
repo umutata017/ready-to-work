@@ -12,6 +12,7 @@ import {
   startOfMonth,
 } from "@/data/planning";
 import type { DisplayStatus } from "@/data/store";
+import { jobReadiness } from "@/data/readiness";
 import { useRef } from "react";
 import { cn } from "@/lib/utils";
 import { AgendaEntry } from "./Agenda";
@@ -45,6 +46,24 @@ const LEGEND: { label: string; status: DisplayStatus }[] = [
   { label: "Updated", status: "updated" },
   { label: "Cancelled", status: "cancelled" },
 ];
+const READINESS_LEGEND = [
+  { label: "No-go", className: "bg-cancel-foreground" },
+  { label: "To check", className: "bg-change" },
+];
+
+/** Supervisor: a red or amber mark on jobs that are not ready to go ahead yet. */
+function ReadinessMark({ job, status }: { job: Job; status: DisplayStatus }) {
+  const readiness = jobReadiness(job, { hasOpenUpdate: status === "updated" });
+  if (!readiness || readiness.level === "go") return null;
+  return (
+    <span
+      className={cn(
+        "mr-1 inline-block size-2 rounded-full align-middle ring-1 ring-white",
+        readiness.level === "no-go" ? "bg-cancel-foreground" : "bg-change",
+      )}
+    />
+  );
+}
 
 /**
  * Month calendar: every day of the month with its jobs, coloured by status.
@@ -213,6 +232,7 @@ export function MonthCalendar({
                         CHIP[statusOf(job)],
                       )}
                     >
+                      {supervisor && <ReadinessMark job={job} status={statusOf(job)} />}
                       {job.schedule && <span className="tabular-nums">{formatClock(new Date(job.schedule.start))} </span>}
                       {job.project}
                     </span>
@@ -235,6 +255,13 @@ export function MonthCalendar({
               {item.label}
             </li>
           ))}
+          {supervisor &&
+            READINESS_LEGEND.map((item) => (
+              <li key={item.label} className="hidden items-center gap-1.5 sm:flex">
+                <span className={cn("size-2 rounded-full ring-1 ring-border", item.className)} aria-hidden />
+                Mark: {item.label.toLowerCase()}
+              </li>
+            ))}
         </ul>
       </section>
 

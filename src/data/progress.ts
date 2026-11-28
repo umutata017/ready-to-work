@@ -21,7 +21,7 @@ export function nextStep(
 ): NextStep {
   if (job.cancellation) return { kind: "none" };
   if (options.hasOpenUpdate) {
-    return { kind: "confirm-update", label: "Mark update as seen", hint: "The supervisor changed this job" };
+    return { kind: "confirm-update", label: "Mark update as seen", hint: "This job changed" };
   }
   if (job.status === "not-started") {
     return { kind: "ready-check", label: "Start ready check", hint: "Check equipment and workspace first" };

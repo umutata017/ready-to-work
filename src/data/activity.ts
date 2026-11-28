@@ -5,6 +5,7 @@ import {
   technicianName,
   type Job,
 } from "./jobs";
+import { directlyReplaced, documentVersion } from "./documents";
 import { formatClock, relativeDayLabel } from "./planning";
 import type { JobReport } from "./store";
 
@@ -22,6 +23,7 @@ export type ActivityIcon =
   | "ready"
   | "started"
   | "cancelled"
+  | "workspace"
   | "seen"
   | "report"
   | "reviewed"
@@ -112,6 +114,24 @@ export function buildActivity(job: Job, report?: JobReport): ActivityItem[] {
           icon: "started",
         });
         break;
+      case "workspace":
+        items.push({
+          id: entry.id,
+          at: entry.at,
+          title:
+            entry.newValue === "Free"
+              ? "Workspace confirmed free"
+              : entry.newValue === "Not free"
+                ? "Workspace not free"
+                : "Workspace to be confirmed again",
+          change: entry.oldValue ? { from: entry.oldValue, to: entry.newValue } : undefined,
+          note: entry.message,
+          by: actorName(entry.actor),
+          tone: entry.newValue === "Free" ? "success" : entry.newValue === "Not free" ? "danger" : "info",
+          icon: "workspace",
+          unseen: entry.notify && !entry.seenAt,
+        });
+        break;
       case "cancelled":
         items.push({
           id: entry.id,
@@ -176,6 +196,35 @@ export function buildActivity(job: Job, report?: JobReport): ActivityItem[] {
   }
 
   for (const file of job.files ?? []) {
+    if (file.kind === "file" && file.document) {
+      const replaced = directlyReplaced(job, file.id);
+      const what = `${file.document.title} · ${file.document.type} · v${documentVersion(job, file.id)}`;
+      items.push({
+        id: `${file.id}-uploaded`,
+        at: file.createdAt,
+        title: replaced.length ? "New document version" : "Document added",
+        detail: what,
+        change: replaced.length
+          ? { from: replaced.map((doc) => doc.document.title).join(", "), to: file.document.title }
+          : undefined,
+        note: file.document.changeNote,
+        by: requesterName(file.uploadedBy),
+        tone: replaced.length ? "attention" : "info",
+        icon: "file",
+      });
+      if (file.document.confirmedAt) {
+        items.push({
+          id: `${file.id}-confirmed`,
+          at: file.document.confirmedAt,
+          title: "New version confirmed",
+          detail: what,
+          by: file.document.confirmedBy ? requesterName(file.document.confirmedBy) : "Technician",
+          tone: "success",
+          icon: "seen",
+        });
+      }
+      continue;
+    }
     items.push({
       id: `${file.id}-uploaded`,
       at: file.createdAt,

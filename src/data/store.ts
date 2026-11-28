@@ -1,7 +1,9 @@
 import { supabase } from "@/lib/supabase";
 import { formatScheduleAbsolute, scheduleFromDraft, type ScheduleDraft } from "./planning";
+import { unconfirmedDocuments } from "./documents";
 import {
   CANCEL_REASON_LABELS,
+  WORKSPACE_STATE_LABELS,
   jobCode,
   partOrderCode,
   technicianName,
@@ -11,7 +13,10 @@ import {
   type JobFile,
   type PartOrder,
   type PartOrderStatus,
+  type DocumentType,
   type UpdateEntry,
+  type WorkspaceState,
+  workspaceState,
 } from "./jobs";
 
 /** What a job card shows: cancellation wins over an unseen update, which wins over the stored status. */
@@ -116,6 +121,14 @@ type JobRow = {
   cancel_note?: string | null;
   cancelled_at?: string | null;
   started_at?: string | null; // missing until the job-start migration is applied
+  // Missing until the workspace-confirmation migration is applied.
+  workspace_state?: WorkspaceState;
+  workspace_by?: string | null;
+  workspace_at?: string | null;
+  workspace_note?: string | null;
+  site_contact_name?: string | null;
+  site_contact_phone?: string | null;
+  confirm_code?: string | null;
 };
 
 type TaskRow = { id: string; job_id: string; label: string; position: number };
@@ -192,6 +205,7 @@ type PartOrderRow = {
   ordered_at: string | null;
   delivered_at: string | null;
   cancelled_at: string | null;
+  delivery_seen_at?: string | null; // missing until the part-delivery-seen migration is applied
 };
 
 function mapPartOrder(row: PartOrderRow): PartOrder {
@@ -207,6 +221,7 @@ function mapPartOrder(row: PartOrderRow): PartOrder {
     orderedAt: row.ordered_at ?? undefined,
     deliveredAt: row.delivered_at ?? undefined,
     cancelledAt: row.cancelled_at ?? undefined,
+    deliverySeenAt: row.delivery_seen_at ?? undefined,
   };
 }
 
@@ -220,6 +235,14 @@ type JobFileRow = {
   content_type: string | null;
   uploaded_by: string;
   created_at: string;
+  // Missing until the document-versions migration is applied.
+  title?: string | null;
+  doc_type?: DocumentType;
+  replaced_by?: string | null;
+  replaced_at?: string | null;
+  change_note?: string | null;
+  confirmed_at?: string | null;
+  confirmed_by?: string | null;
 };
 
 function mapJobFile(row: JobFileRow): JobFile {
@@ -232,6 +255,18 @@ function mapJobFile(row: JobFileRow): JobFile {
     contentType: row.content_type ?? undefined,
     uploadedBy: row.uploaded_by,
     createdAt: row.created_at,
+    document:
+      row.kind !== "photo" && row.doc_type
+        ? {
+            title: row.title?.trim() || row.name,
+            type: row.doc_type,
+            replacedBy: row.replaced_by ?? undefined,
+            replacedAt: row.replaced_at ?? undefined,
+            changeNote: row.change_note ?? undefined,
+            confirmedAt: row.confirmed_at ?? undefined,
+            confirmedBy: row.confirmed_by ?? undefined,
+          }
+        : undefined,
   };
 }
 
@@ -343,6 +378,19 @@ function mapJob(
         locationStatus: item.location_status ?? undefined,
       })),
     workspaceAvailable: job.workspace_available,
+    workspace: job.workspace_state
+      ? {
+          state: job.workspace_state,
+          by: job.workspace_by ?? undefined,
+          at: job.workspace_at ? new Date(job.workspace_at).toISOString() : undefined,
+          note: job.workspace_note ?? undefined,
+        }
+      : undefined,
+    siteContact:
+      "site_contact_name" in job
+        ? { name: job.site_contact_name ?? undefined, phone: job.site_contact_phone ?? undefined }
+        : undefined,
+    confirmCode: job.confirm_code ?? undefined,
     parts: parts
       .filter((order) => order.job_id === job.id)
       .sort((a, b) => a.seq - b.seq)
@@ -767,7 +815,10 @@ export type NewJobInput = {
   technicianId: string;
   tasks: string[];
   items: { label: string; kind: ItemKind }[];
-  workspaceAvailable: boolean;
+  /** "free" when the supervisor already confirmed it (e.g. by phone); new jobs start "unconfirmed". */
+  workspace: WorkspaceState;
+  siteContactName: string;
+  siteContactPhone: string;
 };
 
 export type ReadyCheckStatus = "unknown" | "available" | "missing";
@@ -776,6 +827,8 @@ export type ReadyCheckSummary = {
   totalItems: number;
   checkedItems: number;
   missingItems: number;
+  /** New document versions the technician has not confirmed yet. */
+  unconfirmedDocuments: number;
   ready: boolean;
 };
 
@@ -784,11 +837,17 @@ export function readyCheckSummary(job: Job): ReadyCheckSummary {
   const checkedItems = job.items.filter(
     (item) => item.checked && item.locationStatus === "available",
   ).length;
+  const documentsToConfirm = unconfirmedDocuments(job).length;
   return {
     totalItems: job.items.length,
     checkedItems,
     missingItems,
-    ready: job.workspaceAvailable && missingItems === 0 && checkedItems === job.items.length,
+    unconfirmedDocuments: documentsToConfirm,
+    ready:
+      workspaceState(job) === "free" &&
+      missingItems === 0 &&
+      checkedItems === job.items.length &&
+      documentsToConfirm === 0,
   };
 }
 
@@ -798,7 +857,9 @@ export type JobChanges = {
   address?: string;
   schedule?: ScheduleDraft;
   jobType?: string;
-  workspaceAvailable?: boolean;
+  workspace?: WorkspaceState;
+  siteContactName?: string;
+  siteContactPhone?: string;
   tasks?: string[];
   items?: { label: string; kind: ItemKind }[];
 };
@@ -814,11 +875,22 @@ function yn(value: boolean): string {
   return value ? "Available" : "Not available";
 }
 
+/** Columns for a workspace change; workspace_available follows so older app versions agree. */
+function workspaceColumns(state: WorkspaceState, by: string | null, at: string, note?: string | null) {
+  return {
+    workspace_state: state,
+    workspace_by: state === "unconfirmed" ? null : by,
+    workspace_at: state === "unconfirmed" ? null : at,
+    workspace_note: note?.trim() || null,
+    workspace_available: state === "free",
+  };
+}
+
 export async function createJob(input: NewJobInput, at = new Date().toISOString()): Promise<Job> {
   const schedule = scheduleFromDraft(input.schedule);
   // The database hands out the internal id (J-2492…) and the readable job
   // number (J26-0005…), so two devices can never create the same one.
-  const { data: createdRow, error: jobError } = await supabase.from("jobs").insert({
+  const base = {
     technician_id: input.technicianId,
     project: input.project,
     customer: input.customer,
@@ -828,10 +900,24 @@ export async function createJob(input: NewJobInput, at = new Date().toISOString(
     scheduled_end: schedule.end,
     job_type: input.jobType,
     status: "not-started",
-    workspace_available: input.workspaceAvailable,
     created_at: at,
     updated_at: at,
-  }).select("id").single();
+  };
+  const confirmation = {
+    ...workspaceColumns(input.workspace, "supervisor", at),
+    site_contact_name: input.siteContactName.trim() || null,
+    site_contact_phone: input.siteContactPhone.trim() || null,
+  };
+  let inserted = await supabase.from("jobs").insert({ ...base, ...confirmation }).select("id").single();
+  if (isMissingColumn(inserted.error, "workspace_state") || isMissingColumn(inserted.error, "site_contact_name")) {
+    // Before the workspace-confirmation migration: only the old yes/no.
+    inserted = await supabase
+      .from("jobs")
+      .insert({ ...base, workspace_available: input.workspace === "free" })
+      .select("id")
+      .single();
+  }
+  const { data: createdRow, error: jobError } = inserted;
   throwIfError(jobError);
   const id = (createdRow as { id: string } | null)?.id;
   if (!id) throw new Error("Supabase created the job but did not return its unique ID.");
@@ -923,18 +1009,43 @@ export async function editJob(
       jobChanges[key === "jobType" ? "job_type" : key] = value;
     }
   }
-  if (
-    changes.workspaceAvailable !== undefined &&
-    changes.workspaceAvailable !== job.workspaceAvailable
-  ) {
-    entries.push({
-      ...updates,
-      id: `${id}-u-${Date.now()}-${entries.length}`,
-      field: "Workspace",
-      old_value: yn(job.workspaceAvailable),
-      new_value: yn(changes.workspaceAvailable),
-    });
-    jobChanges.workspace_available = changes.workspaceAvailable;
+  const oldState = workspaceState(job);
+  let nextState = changes.workspace ?? oldState;
+  // A confirmation is for the planned time. Moving the job asks the site again,
+  // unless the supervisor sets a different workspace state in the same edit.
+  const resetByMove =
+    job.workspace !== undefined && "scheduled_start" in jobChanges && nextState === oldState && oldState !== "unconfirmed";
+  if (resetByMove) nextState = "unconfirmed";
+  if (nextState !== oldState) {
+    if (job.workspace !== undefined) {
+      Object.assign(jobChanges, workspaceColumns(nextState, "supervisor", at));
+      entries.push({
+        ...updates,
+        id: `${id}-u-${Date.now()}-${entries.length}`,
+        kind: "workspace",
+        field: "Workspace",
+        old_value: WORKSPACE_STATE_LABELS[oldState],
+        new_value: WORKSPACE_STATE_LABELS[nextState],
+        message: resetByMove ? "Planned time changed: ask the site again." : updates.message,
+        // The planned-time change is already the notice; no second banner for the reset.
+        notify: resetByMove ? false : updates.notify,
+      });
+    } else {
+      entries.push({
+        ...updates,
+        id: `${id}-u-${Date.now()}-${entries.length}`,
+        field: "Workspace",
+        old_value: yn(job.workspaceAvailable),
+        new_value: yn(nextState === "free"),
+      });
+      jobChanges.workspace_available = nextState === "free";
+    }
+  }
+  if (job.siteContact !== undefined) {
+    const name = changes.siteContactName?.trim();
+    const phone = changes.siteContactPhone?.trim();
+    if (name !== undefined && name !== (job.siteContact.name ?? "")) jobChanges.site_contact_name = name || null;
+    if (phone !== undefined && phone !== (job.siteContact.phone ?? "")) jobChanges.site_contact_phone = phone || null;
   }
   if (changes.tasks) {
     const nextTasks = changes.tasks.filter(Boolean);
@@ -1135,13 +1246,107 @@ export async function updateRequiredItem(
   );
 }
 
-export async function updateWorkspaceAvailability(
+/**
+ * Someone confirms the workspace: the technician on site, or the supervisor (e.g. after a call).
+ * The technician gets a banner when someone else reports it not free, or free again after that.
+ */
+export async function setWorkspace(
   jobId: string,
-  available: boolean,
+  state: WorkspaceState,
+  by: string,
+  note?: string,
+  at = new Date().toISOString(),
 ): Promise<void> {
+  const job = (await getJobs()).find((candidate) => candidate.id === jobId);
+  if (!job) throw new Error(`Job ${jobId} was not found.`);
+  if (job.workspace === undefined) {
+    // Before the workspace-confirmation migration: only the old yes/no, no history.
+    throwIfError(
+      (await supabase.from("jobs").update({ workspace_available: state === "free" }).eq("id", jobId)).error,
+    );
+    return;
+  }
+  const oldState = job.workspace.state;
   throwIfError(
-    (await supabase.from("jobs").update({ workspace_available: available }).eq("id", jobId)).error,
+    (await supabase.from("jobs").update(workspaceColumns(state, by, at, note)).eq("id", jobId)).error,
   );
+  if (oldState === state && !note?.trim()) return;
+  const byTechnician = by === job.technicianId;
+  throwIfError(
+    (
+      await insertUpdates({
+        id: `${jobId}-ws-${Date.now()}`,
+        job_id: jobId,
+        kind: "workspace",
+        actor: by,
+        field: "Workspace",
+        old_value: WORKSPACE_STATE_LABELS[oldState],
+        new_value: WORKSPACE_STATE_LABELS[state],
+        message: note?.trim() || null,
+        notify: !byTechnician && (state === "not-free" || oldState === "not-free"),
+        created_at: at,
+      })
+    ).error,
+  );
+}
+
+/** What the site contact sees on the confirmation page. */
+export type WorkspaceRequest = {
+  project: string;
+  customer: string;
+  address: string;
+  schedule?: { start: string; end: string } | undefined;
+  workspace: { state: WorkspaceState; by?: string | undefined; at?: string | undefined; note?: string | undefined };
+  siteContactName?: string | undefined;
+  cancelled: boolean;
+};
+
+type WorkspaceRequestRow = {
+  project: string;
+  customer: string;
+  address: string;
+  scheduled_start: string | null;
+  scheduled_end: string | null;
+  workspace_state: WorkspaceState;
+  workspace_by: string | null;
+  workspace_at: string | null;
+  workspace_note: string | null;
+  site_contact_name: string | null;
+  cancelled: boolean;
+};
+
+/** Looks up a confirmation link. Undefined when the code is unknown. */
+export async function getWorkspaceRequest(code: string): Promise<WorkspaceRequest | undefined> {
+  const { data, error } = await supabase.rpc("workspace_request", { code });
+  if (error && /workspace_request/.test(error.message) && /(find|exist)/i.test(error.message)) {
+    throw new Error("Workspace confirmation is not set up in the database yet. Run the workspace-confirmation migration.");
+  }
+  throwIfError(error);
+  const row = ((data ?? []) as WorkspaceRequestRow[])[0];
+  if (!row) return undefined;
+  return {
+    project: row.project,
+    customer: row.customer,
+    address: row.address,
+    schedule:
+      row.scheduled_start && row.scheduled_end
+        ? { start: new Date(row.scheduled_start).toISOString(), end: new Date(row.scheduled_end).toISOString() }
+        : undefined,
+    workspace: {
+      state: row.workspace_state,
+      by: row.workspace_by ?? undefined,
+      at: row.workspace_at ?? undefined,
+      note: row.workspace_note ?? undefined,
+    },
+    siteContactName: row.site_contact_name ?? undefined,
+    cancelled: row.cancelled,
+  };
+}
+
+/** The site contact answers: free or not free, with an optional note. */
+export async function answerWorkspaceRequest(code: string, free: boolean, note?: string): Promise<void> {
+  const { error } = await supabase.rpc("answer_workspace_request", { code, free, note: note?.trim() || null });
+  throwIfError(error);
 }
 
 export async function markJobReady(
@@ -1153,7 +1358,7 @@ export async function markJobReady(
   if (!job) throw new Error(`Job ${id} was not found.`);
   const summary = readyCheckSummary(job);
   if (!summary.ready) {
-    throw new Error("Complete every item and confirm the workspace before marking ready.");
+    throw new Error("Complete every item, confirm the workspace and any new document versions before marking ready.");
   }
   throwIfError((await supabase.from("jobs").update({ status: "ready" }).eq("id", id)).error);
   throwIfError(
@@ -1290,6 +1495,21 @@ export async function setPartOrderStatus(
   if (!data?.length) throw new Error("This order was already updated on another device. Reload to see it.");
 }
 
+/**
+ * The technician looked at a delivered part. Returns false when the database does not have the
+ * column yet (part-delivery-seen migration), so the app can remember it on this device instead.
+ */
+export async function markDeliverySeen(orderId: string, at = new Date().toISOString()): Promise<boolean> {
+  const { error } = await supabase
+    .from("part_orders")
+    .update({ delivery_seen_at: at })
+    .eq("id", orderId)
+    .is("delivery_seen_at", null);
+  if (isMissingColumn(error, "delivery_seen_at")) return false;
+  throwIfError(error);
+  return true;
+}
+
 const JOB_FILES_BUCKET = "job-files";
 
 /** "Failed to fetch" (Chrome), "Load failed" (Safari), "NetworkError…" (Firefox). */
@@ -1329,13 +1549,26 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Upload a file or photo to a job: first the bytes to Storage, then the row that lists it. */
+/**
+ * For a document: its name and type, and which current documents it replaces (a new version).
+ * Leave out for photos.
+ */
+export type DocumentUpload = {
+  title: string;
+  type: DocumentType;
+  replaces?: string[] | undefined; // ids of the documents this one replaces
+  changeNote?: string | undefined;
+};
+
+/** Upload a document or photo to a job: first the bytes to Storage, then the row that lists it. */
 export async function uploadJobFile(
   jobId: string,
   file: File,
   uploadedBy: string,
   kind: JobFile["kind"] = "file",
+  document?: DocumentUpload,
 ): Promise<void> {
+  if (document && !document.title.trim()) throw new Error("Give the document a name.");
   if (file.size > MAX_FILE_BYTES) {
     throw new Error(`"${file.name}" is ${formatFileSize(file.size)}. Files can be at most 20 MB.`);
   }
@@ -1358,7 +1591,9 @@ export async function uploadJobFile(
     }
     throw new Error(upload.error.message);
   }
-  const { error } = await supabase.from("job_files").insert({
+  const id = createPhotoStorageId();
+  const row = {
+    id,
     job_id: jobId,
     name: file.name,
     storage_path: path,
@@ -1367,7 +1602,23 @@ export async function uploadJobFile(
     uploaded_by: uploadedBy,
     // Only sent for photos, so plain file uploads keep working before the photos migration.
     ...(kind === "photo" ? { kind } : {}),
-  });
+  };
+  const documentColumns = document
+    ? {
+        title: document.title.trim(),
+        doc_type: document.type,
+        change_note: document.replaces?.length ? document.changeNote?.trim() || null : null,
+      }
+    : {};
+  let { error } = await supabase.from("job_files").insert({ ...row, ...documentColumns });
+  if (document && isMissingColumn(error, "doc_type")) {
+    if (document.replaces?.length) {
+      await supabase.storage.from(JOB_FILES_BUCKET).remove([path]);
+      throw new Error("New versions are not set up in the database yet. Run the document-versions migration.");
+    }
+    // Before the document migration: keep the file, without name and type.
+    ({ error } = await supabase.from("job_files").insert(row));
+  }
   if (error) {
     // Do not leave an unlisted file behind in Storage.
     await supabase.storage.from(JOB_FILES_BUCKET).remove([path]);
@@ -1376,6 +1627,55 @@ export async function uploadJobFile(
     }
     throwIfError(error);
   }
+  if (document?.replaces?.length) await replaceDocuments(jobId, id, document, uploadedBy);
+}
+
+/** Marks the older documents as replaced and tells the technician, unless they uploaded it themselves. */
+async function replaceDocuments(jobId: string, newId: string, document: DocumentUpload, uploadedBy: string) {
+  const at = new Date().toISOString();
+  const replaces = document.replaces ?? [];
+  const { data: older, error } = await supabase
+    .from("job_files")
+    .update({ replaced_by: newId, replaced_at: at })
+    .in("id", replaces)
+    .eq("job_id", jobId)
+    .select("name, title");
+  throwIfError(error);
+  const { data } = await supabase.from("jobs").select("technician_id").eq("id", jobId).maybeSingle();
+  const technicianId = (data as { technician_id: string } | null)?.technician_id;
+  const oldNames = ((older ?? []) as { name: string; title: string | null }[]).map((doc) => doc.title || doc.name);
+  throwIfError(
+    (
+      await insertUpdates({
+        id: `${jobId}-doc-${Date.now()}`,
+        job_id: jobId,
+        kind: "edited",
+        actor: uploadedBy,
+        field: `Document (${document.type.toLowerCase()})`,
+        old_value: oldNames.join(", "),
+        new_value: document.title.trim(),
+        message: document.changeNote?.trim() || null,
+        notify: uploadedBy !== technicianId,
+        created_at: at,
+      })
+    ).error,
+  );
+}
+
+/** The technician confirms having the new version of a document (or takes it back with null). */
+export async function confirmDocument(
+  fileId: string,
+  technicianId: string | null,
+  at = new Date().toISOString(),
+): Promise<void> {
+  throwIfError(
+    (
+      await supabase
+        .from("job_files")
+        .update(technicianId ? { confirmed_at: at, confirmed_by: technicianId } : { confirmed_at: null, confirmed_by: null })
+        .eq("id", fileId)
+    ).error,
+  );
 }
 
 /** Viewable links for many photos at once (valid for an hour), keyed by storage path. */
@@ -1393,7 +1693,13 @@ export async function jobPhotoUrls(paths: string[]): Promise<Record<string, stri
 }
 
 /** A short-lived link that downloads the file under its original name. */
+/** Demo documents ship with the app instead of living in Storage, so a demo reset keeps them. */
+function isDemoFile(storagePath: string): boolean {
+  return storagePath.startsWith("demo/");
+}
+
 export async function jobFileDownloadUrl(file: Pick<JobFile, "storagePath" | "name">): Promise<string> {
+  if (isDemoFile(file.storagePath)) return `/${file.storagePath}`;
   const { data, error } = await supabase.storage
     .from(JOB_FILES_BUCKET)
     .createSignedUrl(file.storagePath, 60, { download: file.name });
@@ -1404,6 +1710,7 @@ export async function jobFileDownloadUrl(file: Pick<JobFile, "storagePath" | "na
 
 export async function deleteJobFile(file: Pick<JobFile, "id" | "storagePath">): Promise<void> {
   throwIfError((await supabase.from("job_files").delete().eq("id", file.id)).error);
+  if (isDemoFile(file.storagePath)) return;
   throwIfError((await supabase.storage.from(JOB_FILES_BUCKET).remove([file.storagePath])).error);
 }
 

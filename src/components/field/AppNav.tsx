@@ -9,7 +9,7 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import { openPartOrders, technicianName } from "@/data/jobs";
+import { newDeliveries, openPartOrders, technicianName } from "@/data/jobs";
 import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 import { BrandMark } from "./BrandMark";
@@ -37,6 +37,11 @@ export type NavItem = {
   /** Small count on the icon. "attention" (yellow) means someone needs to act. */
   badge?: number;
   badgeTone?: "attention" | "neutral";
+  /** A second, green count: something good arrived (e.g. delivered parts). */
+  goodBadge?: number;
+  /** Words for screen readers, e.g. "ordered" → "3 ordered". */
+  badgeLabel?: string;
+  goodBadgeLabel?: string;
 };
 
 /** The leading "Back" entry on detail screens. */
@@ -48,14 +53,26 @@ export function isSupervisorPath(pathname: string): boolean {
 
 /** Technician tabs: Today · Planning · Parts · Account, with counts of what needs attention. */
 export function useTechnicianNav(): NavItem[] {
-  const { jobs, technicianId, openUpdate } = useTechnician();
+  const { jobs, technicianId, openUpdate, seenDeliveries } = useTechnician();
   const mine = jobs.filter((job) => job.technicianId === technicianId && !job.cancellation);
   const unseenUpdates = mine.filter((job) => openUpdate(job)).length;
   const openOrders = mine.flatMap((job) => openPartOrders(job)).length;
+  // Parts that arrived for open jobs and that the technician has not looked at yet.
+  const delivered = newDeliveries(mine, seenDeliveries).length;
   return [
     { key: "today", label: "Today", icon: Home, to: "/", badge: unseenUpdates, badgeTone: "attention" },
     { key: "planning", label: "Planning", icon: CalendarDays, to: "/planning" },
-    { key: "parts", label: "Parts", icon: Package, to: "/parts", badge: openOrders, badgeTone: "neutral" },
+    {
+      key: "parts",
+      label: "Parts",
+      icon: Package,
+      to: "/parts",
+      badge: openOrders,
+      badgeTone: "neutral",
+      badgeLabel: "ordered",
+      goodBadge: delivered,
+      goodBadgeLabel: "arrived",
+    },
     { key: "account", label: "Account", icon: UserRound, to: "/account" },
   ];
 }
@@ -77,23 +94,51 @@ export function useSupervisorNav(): NavItem[] {
   ];
 }
 
+type BadgeTone = NonNullable<NavItem["badgeTone"]> | "good";
+
+const BADGE_COLORS: Record<BadgeTone, string> = {
+  attention: "bg-change text-white",
+  neutral: "bg-foreground text-background",
+  good: "bg-success text-success-foreground",
+};
+
+/** Count on a bar icon: the main one top-right, the green one right under it. */
 function Badge({
   count,
   tone = "attention",
+  label,
 }: {
   count?: number | undefined;
-  tone?: NavItem["badgeTone"] | undefined;
+  tone?: BadgeTone | undefined;
+  label?: string | undefined;
 }) {
   if (!count) return null;
   return (
     <span
       className={cn(
-        "absolute -right-1 -top-1.5 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full px-1 text-[10px] font-bold leading-none ring-2 ring-card",
-        tone === "attention" ? "bg-change text-white" : "bg-foreground text-background",
+        "absolute -right-1 grid h-[1.125rem] min-w-[1.125rem] place-items-center rounded-full px-1 text-[10px] font-bold leading-none ring-2 ring-card",
+        tone === "good" ? "top-3" : "-top-1.5",
+        BADGE_COLORS[tone],
       )}
-      aria-label={`${count} ${tone === "attention" ? "need attention" : "open"}`}
+      aria-label={`${count} ${label ?? (tone === "attention" ? "need attention" : "open")}`}
     >
       {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+/** The same counts as pills, for the laptop sidebar. */
+function SidebarBadge({ count, tone, label }: { count?: number | undefined; tone: BadgeTone; label?: string | undefined }) {
+  if (!count) return null;
+  return (
+    <span
+      className={cn(
+        "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold",
+        tone === "neutral" ? "bg-muted text-foreground" : BADGE_COLORS[tone],
+      )}
+      aria-label={label ? `${count} ${label}` : undefined}
+    >
+      {count}
     </span>
   );
 }
@@ -150,7 +195,8 @@ function BarItem({ item, active }: { item: NavItem; active: boolean }) {
         )}
       >
         <Icon className="size-[1.375rem]" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
-        <Badge count={item.badge} tone={item.badgeTone} />
+        <Badge count={item.badge} tone={item.badgeTone} label={item.badgeLabel} />
+        <Badge count={item.goodBadge} tone="good" label={item.goodBadgeLabel} />
       </span>
       <span className="max-w-full truncate">{item.label}</span>
     </>
@@ -208,16 +254,8 @@ export function NavSidebar({ items, back }: { items: NavItem[]; back?: NavBack |
               <>
                 <Icon className="size-[1.125rem] shrink-0" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
                 <span className="flex-1 truncate">{item.label}</span>
-                {item.badge ? (
-                  <span
-                    className={cn(
-                      "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold",
-                      item.badgeTone === "neutral" ? "bg-muted text-foreground" : "bg-change text-white",
-                    )}
-                  >
-                    {item.badge}
-                  </span>
-                ) : null}
+                <SidebarBadge count={item.badge} tone={item.badgeTone ?? "attention"} label={item.badgeLabel} />
+                <SidebarBadge count={item.goodBadge} tone="good" label={item.goodBadgeLabel} />
               </>
             );
             return (

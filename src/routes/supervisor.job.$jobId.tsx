@@ -16,7 +16,7 @@ import type { NavItem } from "@/components/field/AppNav";
 import { ActionBarContent, AppShell } from "@/components/field/AppShell";
 import { CancelNotice } from "@/components/field/CancelNotice";
 import { FieldButton } from "@/components/field/FieldButton";
-import { FilesPanel } from "@/components/field/FilesPanel";
+import { DocumentsPanel } from "@/components/field/DocumentsPanel";
 import { StatusBadge } from "@/components/field/JobCard";
 import {
   JobInfoCard,
@@ -31,6 +31,8 @@ import {
 import { PartsPanel } from "@/components/field/PartsPanel";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
 import { RemoveJobPanel } from "@/components/field/RemoveJobPanel";
+import { ReadinessBadge, WorkspacePanel } from "@/components/field/WorkspacePanel";
+import { jobReadiness } from "@/data/readiness";
 import { jobCode, jobNumberMeaning, openPartOrders, technicianName, type Job } from "@/data/jobs";
 import { REPORT_STATUS_LABELS, displayStatus, formatTime, openEntries, type JobReport } from "@/data/store";
 import { cn } from "@/lib/utils";
@@ -83,8 +85,8 @@ function SupervisorJob() {
       {tab === "parts" && <PartsPanel job={job} role="supervisor" />}
       {tab === "files" && (
         <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+          <DocumentsPanel job={job} role="supervisor" />
           <PhotosPanel job={job} role="supervisor" />
-          <FilesPanel job={job} role="supervisor" />
         </div>
       )}
       {tab === "report" && (
@@ -107,6 +109,7 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
   const updates = job.cancellation ? [] : openEntries(job);
   const changed = new Set(updates.map((entry) => entry.taskId));
   const openOrders = openPartOrders(job).length;
+  const readiness = jobReadiness(job, { hasOpenUpdate: Boolean(openUpdate(job)) });
   return (
     <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-6">
       <div className="contents lg:flex lg:flex-col lg:gap-6">
@@ -131,7 +134,27 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
             <span className="text-sm font-medium text-muted-foreground">Status</span>
             <StatusBadge status={displayStatus(job, Boolean(openUpdate(job)))} />
           </div>
+          {readiness && (
+            <div className="border-t border-border px-5 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-medium text-muted-foreground">Ready to go ahead?</span>
+                <ReadinessBadge level={readiness.level} />
+              </div>
+              {readiness.reasons.length > 0 && (
+                <ul className="mt-2 space-y-1 text-sm font-medium">
+                  {readiness.reasons.map((reason) => (
+                    <li key={reason.text} className={reason.level === "no-go" ? "text-cancel-foreground" : "text-change-foreground"}>
+                      • {reason.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
         </section>
+        <div className="order-2">
+          <WorkspacePanel job={job} />
+        </div>
         {updates.length > 0 && (
           <section className="order-4 rounded-2xl border border-change-border bg-change-surface p-5 shadow-card">
             <div className="flex items-center gap-2">
@@ -145,7 +168,7 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
           <TaskList job={job} changed={changed} />
         </div>
         <div className="order-6">
-          <RequiredItems job={job} />
+          <RequiredItems job={job} showWorkspace={false} />
         </div>
         {!job.cancellation && (
           <section className="order-8 space-y-3 border-t border-border pt-5">

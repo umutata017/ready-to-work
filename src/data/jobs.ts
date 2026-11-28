@@ -16,7 +16,8 @@ export type UpdateKind =
   | "edited"
   | "ready"
   | "started"
-  | "cancelled";
+  | "cancelled"
+  | "workspace";
 export type CancelReason = "resident" | "supervisor";
 export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
   resident: "Cancelled by resident",
@@ -57,19 +58,49 @@ export type PartOrder = {
   orderedAt?: string | undefined;
   deliveredAt?: string | undefined;
   cancelledAt?: string | undefined;
+  /** When the technician looked at the delivered part (the green "arrived" count). */
+  deliverySeenAt?: string | undefined;
 };
 
 /** A file attached to a job; the bytes live in Supabase Storage at `storagePath`. */
 export type JobFile = {
   id: string;
-  kind: "file" | "photo"; // photos are shown as a gallery, other files as a list
+  kind: "file" | "photo"; // photos are shown as a gallery, other files are documents
   name: string;
   storagePath: string;
   sizeBytes: number;
   contentType?: string | undefined;
   uploadedBy: string; // technician id or "supervisor"
   createdAt: string;
+  /** Documents only, after the document-versions migration. */
+  document?: DocumentInfo | undefined;
 };
+export const DOCUMENT_TYPES = ["Drawing", "Specification", "Manual", "Permit", "Safety", "Other"] as const;
+export type DocumentType = (typeof DOCUMENT_TYPES)[number];
+export type DocumentInfo = {
+  title: string; // the name people see; the file name when none was given
+  type: DocumentType;
+  replacedBy?: string | undefined; // id of the newer document; undefined = current
+  replacedAt?: string | undefined;
+  changeNote?: string | undefined; // on the newer document: what changed
+  confirmedAt?: string | undefined; // technician confirmed having this (newer) document
+  confirmedBy?: string | undefined;
+};
+
+/** Whether the workspace is free at the planned time, and who said so. */
+export type WorkspaceState = "unconfirmed" | "free" | "not-free";
+export const WORKSPACE_STATE_LABELS: Record<WorkspaceState, string> = {
+  unconfirmed: "Not confirmed",
+  free: "Free",
+  "not-free": "Not free",
+};
+export type WorkspaceCheck = {
+  state: WorkspaceState;
+  by?: string | undefined; // "site" (site contact via the link), "supervisor" or a technician id
+  at?: string | undefined;
+  note?: string | undefined;
+};
+export type SiteContact = { name?: string | undefined; phone?: string | undefined };
 
 /** Planned start and end of a job, as ISO timestamps. */
 export type JobSchedule = { start: string; end: string };
@@ -90,6 +121,11 @@ export type Job = {
   tasks: Task[];
   items: RequiredItem[];
   workspaceAvailable: boolean;
+  /** Confirmation before the day; undefined until the workspace-confirmation migration is applied. */
+  workspace?: WorkspaceCheck | undefined;
+  siteContact?: SiteContact | undefined;
+  /** Code in the link the site contact opens to confirm the workspace. */
+  confirmCode?: string | undefined;
   history: UpdateEntry[];
   parts?: PartOrder[] | undefined; // empty until the part-orders migration is applied
   files?: JobFile[] | undefined; // empty until the job-files migration is applied
@@ -125,9 +161,32 @@ export function openPartOrders(job: Pick<Job, "parts">): PartOrder[] {
   return (job.parts ?? []).filter((o) => o.status === "requested" || o.status === "ordered");
 }
 
-/** Who asked for the part, in words. */
+/**
+ * Delivered parts the technician has not looked at yet, oldest delivery first.
+ * Only for jobs that are still open; `seenHere` holds ids seen on this device.
+ */
+export function newDeliveries(
+  jobs: Job[],
+  seenHere: ReadonlySet<string> = new Set(),
+): { job: Job; order: PartOrder }[] {
+  return jobs
+    .filter((job) => !job.cancellation && job.status !== "done")
+    .flatMap((job) => (job.parts ?? []).map((order) => ({ job, order })))
+    .filter(({ order }) => order.status === "delivered" && !order.deliverySeenAt && !seenHere.has(order.id))
+    .sort((a, b) => (a.order.deliveredAt ?? a.order.createdAt).localeCompare(b.order.deliveredAt ?? b.order.createdAt));
+}
+
+/** Who asked for the part (or confirmed, uploaded, …), in words. */
 export function requesterName(requestedBy: string): string {
-  return requestedBy === "supervisor" ? "Supervisor" : technicianName(requestedBy);
+  if (requestedBy === "supervisor") return "Supervisor";
+  if (requestedBy === "site") return "Site contact";
+  return technicianName(requestedBy);
+}
+
+/** The workspace state, also for databases without the confirmation migration. */
+export function workspaceState(job: Pick<Job, "workspace" | "workspaceAvailable">): WorkspaceState {
+  if (job.workspace) return job.workspace.state;
+  return job.workspaceAvailable ? "free" : "not-free";
 }
 
 /** The person behind a history entry, or undefined when the row does not say. */

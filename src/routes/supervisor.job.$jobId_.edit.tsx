@@ -2,7 +2,7 @@ import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-ro
 import { ArrowLeft } from "lucide-react";
 import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { JobForm } from "@/components/field/JobForm";
-import { jobCode } from "@/data/jobs";
+import { jobCode, workspaceState } from "@/data/jobs";
 import { scheduleDraftFromJob } from "@/data/planning";
 import { useTechnician } from "@/state/technician";
 
@@ -50,6 +50,9 @@ function EditJob() {
           ...job,
           schedule: scheduleDraftFromJob(job),
           tasks: job.tasks.map((task) => task.label),
+          workspace: workspaceState(job),
+          siteContactName: job.siteContact?.name ?? "",
+          siteContactPhone: job.siteContact?.phone ?? "",
         }}
         onSave={async (input, options) => {
           await editJob(jobId, input, options);

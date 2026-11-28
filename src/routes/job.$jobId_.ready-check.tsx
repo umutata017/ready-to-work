@@ -1,11 +1,13 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardCheck, Package } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardCheck, Download, FileText, Package } from "lucide-react";
 import { useState } from "react";
 import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { CancelNotice } from "@/components/field/CancelNotice";
 import { FieldButton } from "@/components/field/FieldButton";
-import { jobCode, PART_ORDER_STATUS_LABELS, partOrderCode, openPartOrders, type Job } from "@/data/jobs";
-import { readyCheckSummary, type ReadyCheckStatus } from "@/data/store";
+import { jobCode, PART_ORDER_STATUS_LABELS, partOrderCode, openPartOrders, workspaceState, type Job } from "@/data/jobs";
+import { WorkspaceLine } from "@/components/field/WorkspacePanel";
+import { currentDocuments, directlyReplaced, documentVersion } from "@/data/documents";
+import { jobFileDownloadUrl, readyCheckSummary, type ReadyCheckStatus } from "@/data/store";
 import { useTechnician } from "@/state/technician";
 
 const kindLabels = {
@@ -29,8 +31,7 @@ export const Route = createFileRoute("/job/$jobId_/ready-check")({
 
 function ReadyCheck() {
   const { jobId } = Route.useParams();
-  const { getJob, hydrated, updateRequiredItem, updateWorkspaceAvailability, markJobReady } =
-    useTechnician();
+  const { getJob, hydrated, updateRequiredItem, setWorkspace, markJobReady, confirmDocument } = useTechnician();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const job = getJob(jobId);
@@ -39,6 +40,9 @@ function ReadyCheck() {
   if (!job) throw notFound();
 
   const summary = readyCheckSummary(job);
+  const workspace = workspaceState(job);
+  // Documents that replaced older ones: the technician confirms having the new version.
+  const updatedDocuments = currentDocuments(job).filter((doc) => directlyReplaced(job, doc.id).length > 0);
   const groupedItems = Object.entries(kindLabels)
     .map(([kind, label]) => ({
       kind: kind as keyof typeof kindLabels,
@@ -141,33 +145,82 @@ function ReadyCheck() {
         </section>
       ))}
 
+      {updatedDocuments.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">New document versions</h2>
+          {updatedDocuments.map((doc) => {
+            const confirmed = Boolean(doc.document.confirmedAt);
+            const replaced = directlyReplaced(job, doc.id);
+            return (
+              <div
+                key={doc.id}
+                className={`rounded-3xl border p-4 ${confirmed ? "border-success bg-card" : "border-change bg-change-surface"}`}
+              >
+                <div className="flex items-start gap-3">
+                  {confirmed ? (
+                    <CheckCircle2 className="mt-1 size-6 shrink-0 text-success" />
+                  ) : (
+                    <FileText className="mt-1 size-6 shrink-0 text-change" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-lg font-bold">
+                      {doc.document.title} · v{documentVersion(job, doc.id)}
+                    </p>
+                    <p className="text-sm font-semibold text-change-foreground">
+                      Outdated, don’t use: {replaced.map((r) => r.document.title).join(", ")}
+                    </p>
+                    {doc.document.changeNote && (
+                      <p className="text-sm font-medium text-muted-foreground">“{doc.document.changeNote}”</p>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void save(async () => {
+                        window.location.href = await jobFileDownloadUrl(doc);
+                      })
+                    }
+                    className="inline-flex min-h-tap items-center gap-1.5 rounded-2xl bg-muted px-4 text-sm font-bold text-foreground"
+                  >
+                    <Download className="size-4" /> Open
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving || Boolean(job.cancellation)}
+                    aria-pressed={confirmed}
+                    onClick={() => void save(() => confirmDocument(doc.id, !confirmed))}
+                    className={`min-h-tap rounded-2xl px-3 text-sm font-bold ${confirmed ? "bg-success text-success-foreground" : "bg-brand-ink text-white shadow-card"}`}
+                  >
+                    {confirmed ? "I have the new version" : "Confirm I have the new version"}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
       <section
-        className={`rounded-3xl border p-5 ${job.workspaceAvailable ? "border-success bg-card" : "border-change bg-change-surface"}`}
+        className={`rounded-3xl border p-5 ${workspace === "free" ? "border-success bg-card" : workspace === "not-free" ? "border-change bg-change-surface" : "border-border bg-card"}`}
       >
-        <div className="flex items-center gap-3">
-          {job.workspaceAvailable ? (
-            <CheckCircle2 className="size-6 text-success" />
-          ) : (
-            <AlertTriangle className="size-6 text-change" />
-          )}
-          <div className="flex-1">
-            <h2 className="text-lg font-bold">Workspace</h2>
-            <p className="text-sm font-medium text-muted-foreground">
-              {job.workspaceAvailable ? "Workspace available" : "Workspace not available"}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={saving || Boolean(job.cancellation)}
-            role="switch"
-            aria-checked={job.workspaceAvailable}
-            onClick={() =>
-              void save(() => updateWorkspaceAvailability(job.id, !job.workspaceAvailable))
-            }
-            className={`min-h-tap rounded-2xl px-4 text-sm font-bold ${job.workspaceAvailable ? "bg-success text-success-foreground" : "bg-change text-change-foreground"}`}
-          >
-            {job.workspaceAvailable ? "Available" : "Not available"}
-          </button>
+        <h2 className="text-lg font-bold">Workspace</h2>
+        <WorkspaceLine job={job} className="mt-2" />
+        <p className="mt-3 text-sm font-medium text-muted-foreground">Is the workspace free and reachable now?</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {(["free", "not-free"] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              disabled={saving || Boolean(job.cancellation)}
+              aria-pressed={workspace === option}
+              onClick={() => void save(() => setWorkspace(job.id, option))}
+              className={`min-h-tap rounded-2xl px-2 text-sm font-bold ${workspace === option ? (option === "free" ? "bg-success text-success-foreground" : "bg-cancel-foreground text-white") : "bg-muted text-muted-foreground"}`}
+            >
+              {option === "free" ? "Free" : "Not free"}
+            </button>
+          ))}
         </div>
       </section>
 
@@ -179,7 +232,7 @@ function ReadyCheck() {
         <p className="mt-1 text-sm font-medium text-muted-foreground">
           {summary.ready
             ? "All checks are complete."
-            : `${summary.checkedItems} of ${summary.totalItems} items confirmed${summary.missingItems ? ` · ${summary.missingItems} missing` : ""}.`}
+            : `${summary.checkedItems} of ${summary.totalItems} items confirmed${summary.missingItems ? ` · ${summary.missingItems} missing` : ""}${workspace === "not-free" ? " · workspace not free" : workspace === "unconfirmed" ? " · workspace not confirmed" : ""}${summary.unconfirmedDocuments ? ` · ${summary.unconfirmedDocuments} new ${summary.unconfirmedDocuments === 1 ? "version" : "versions"} to confirm` : ""}.`}
         </p>
         <FieldButton
           className="mt-4"

@@ -18,7 +18,7 @@ import type { NavItem } from "@/components/field/AppNav";
 import { ActionBarContent, AppShell } from "@/components/field/AppShell";
 import { CancelNotice } from "@/components/field/CancelNotice";
 import { FieldButton } from "@/components/field/FieldButton";
-import { FilesPanel } from "@/components/field/FilesPanel";
+import { DocumentsPanel } from "@/components/field/DocumentsPanel";
 import {
   JobInfoCard,
   JobProgress,
@@ -30,6 +30,7 @@ import {
 } from "@/components/field/JobSections";
 import { PartsPanel } from "@/components/field/PartsPanel";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
+import { DontTravelNotice } from "@/components/field/WorkspacePanel";
 import { jobCode, openPartOrders, type Job } from "@/data/jobs";
 import { nextStep } from "@/data/progress";
 import { openEntries, type JobReport } from "@/data/store";
@@ -84,8 +85,8 @@ function JobDetail() {
       {tab === "parts" && <PartsPanel job={job} role="technician" />}
       {tab === "files" && (
         <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+          <DocumentsPanel job={job} role="technician" />
           <PhotosPanel job={job} role="technician" />
-          <FilesPanel job={job} role="technician" />
         </div>
       )}
       {(tab === "history" || tab === "report") && (
@@ -105,19 +106,22 @@ function JobDetail() {
 function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobReport | undefined; onShowHistory: () => void }) {
   const open = job.cancellation ? [] : openEntries(job);
   const changed = new Set(open.map((entry) => entry.taskId));
+  // An answer from the site already shows as the "Don't travel" notice at the top, so it is not repeated here.
+  const supervisorUpdates = open.filter((entry) => entry.actor !== "site");
   return (
     <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-6">
       <div className="contents lg:flex lg:flex-col lg:gap-6">
-        <div className="order-1">
+        <div className="order-1 space-y-5 lg:space-y-6">
+          <DontTravelNotice job={job} />
           <JobInfoCard job={job} showContact />
         </div>
-        {open.length > 0 && (
+        {supervisorUpdates.length > 0 && (
           <section className="order-3 rounded-2xl border border-change-border bg-change-surface p-5 shadow-card" aria-live="polite">
             <div className="flex items-center gap-2">
               <AlertTriangle className="size-5 text-change" aria-hidden />
               <h2 className="text-base font-semibold">New update from the supervisor</h2>
             </div>
-            <UpdateChanges entries={open} seen={false} />
+            <UpdateChanges entries={supervisorUpdates} seen={false} />
             <p className="mt-4 text-sm font-medium text-change-foreground">
               Read the change, then confirm it with “Mark update as seen”.
             </p>

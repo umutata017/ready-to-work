@@ -17,6 +17,7 @@ import { formatClock, formatShortDay, jobTimeslot, relativeDayLabel } from "@/da
 import { jobStages } from "@/data/progress";
 import type { ReportStatus } from "@/data/store";
 import { cn } from "@/lib/utils";
+import { WorkspaceLine } from "./WorkspacePanel";
 
 /** The sections of a job screen, shown in the bar. Kept in the URL (?tab=parts) so Back works. */
 export const JOB_TABS = ["details", "parts", "files", "report", "history"] as const;
@@ -252,7 +253,7 @@ export function TaskList({ job, changed }: { job: Job; changed: Set<string | und
 }
 
 /** What has to be on site, with the ready-check result next to each item. */
-export function RequiredItems({ job }: { job: Job }) {
+export function RequiredItems({ job, showWorkspace = true }: { job: Job; showWorkspace?: boolean }) {
   return (
     <section className="space-y-3">
       <SectionTitle>Required items</SectionTitle>
@@ -280,10 +281,7 @@ export function RequiredItems({ job }: { job: Job }) {
         ))}
         {job.items.length === 0 && <li className="px-4 py-3 font-medium text-muted-foreground">Nothing listed.</li>}
       </ul>
-      <p className={cn("flex items-center gap-2 text-sm font-semibold", job.workspaceAvailable ? "text-success" : "text-change-foreground")}>
-        {job.workspaceAvailable ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
-        Workspace {job.workspaceAvailable ? "available" : "not available"}
-      </p>
+      {showWorkspace && <WorkspaceLine job={job} />}
     </section>
   );
 }

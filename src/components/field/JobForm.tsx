@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Save } from "lucide-react";
-import { JOB_TYPES, technicians } from "@/data/jobs";
+import { JOB_TYPES, WORKSPACE_STATE_LABELS, technicians, type WorkspaceState } from "@/data/jobs";
 import type { NewJobInput } from "@/data/store";
 import { FieldButton } from "./FieldButton";
 import { FieldLabel, FieldSelect, TextInput, Toggle, fieldControlClass } from "./inputs";
@@ -15,7 +15,9 @@ export const emptyJobInput: NewJobInput = {
   technicianId: "tech-a",
   tasks: [""],
   items: [],
-  workspaceAvailable: true,
+  workspace: "unconfirmed",
+  siteContactName: "",
+  siteContactPhone: "",
 };
 
 export function JobForm({
@@ -137,11 +139,48 @@ export function JobForm({
       </div>
       <TaskListEditor tasks={draft.tasks} onChange={(tasks) => setDraft({ ...draft, tasks })} />
       <ItemListEditor items={draft.items} onChange={(items) => setDraft({ ...draft, items })} />
-      <Toggle
-        label="Workspace available"
-        checked={draft.workspaceAvailable}
-        onChange={(workspaceAvailable) => setDraft({ ...draft, workspaceAvailable })}
-      />
+      <fieldset className="space-y-3">
+        <legend className="contents">
+          <FieldLabel>Workspace on site</FieldLabel>
+        </legend>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="min-w-0">
+            <span className="mb-1 block text-xs font-medium text-muted-foreground">Site contact</span>
+            <TextInput
+              value={draft.siteContactName}
+              autoComplete="off"
+              placeholder="e.g. Mr. Bakker, facility manager"
+              onChange={(e) => setDraft({ ...draft, siteContactName: e.target.value })}
+            />
+          </label>
+          <label className="min-w-0">
+            <span className="mb-1 block text-xs font-medium text-muted-foreground">Phone</span>
+            <TextInput
+              type="tel"
+              value={draft.siteContactPhone}
+              autoComplete="off"
+              placeholder="06 1234 5678"
+              onChange={(e) => setDraft({ ...draft, siteContactPhone: e.target.value })}
+            />
+          </label>
+          <label className="min-w-0 sm:col-span-2">
+            <span className="mb-1 block text-xs font-medium text-muted-foreground">Workspace free at the planned time?</span>
+            <FieldSelect
+              value={draft.workspace}
+              onChange={(e) => setDraft({ ...draft, workspace: e.target.value as WorkspaceState })}
+            >
+              {(["unconfirmed", "free", "not-free"] as const).map((state) => (
+                <option key={state} value={state}>
+                  {state === "free" ? "Free (I confirmed it)" : WORKSPACE_STATE_LABELS[state]}
+                </option>
+              ))}
+            </FieldSelect>
+          </label>
+        </div>
+        <p className="text-sm font-medium text-muted-foreground">
+          After saving you can send the site contact a link to confirm. Moving the job to another time asks again.
+        </p>
+      </fieldset>
       {editing && (
         <>
           <label className="block">

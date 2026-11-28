@@ -14,6 +14,7 @@ import { Route as AccountRouteImport } from './routes/account'
 import { Route as LandingRouteImport } from './routes/landing'
 import { Route as PartsRouteImport } from './routes/parts'
 import { Route as PlanningRouteImport } from './routes/planning'
+import { Route as ConfirmCodeRouteImport } from './routes/confirm.$code'
 import { Route as JobJobIdRouteImport } from './routes/job.$jobId'
 import { Route as SupervisorIndexRouteImport } from './routes/supervisor.index'
 import { Route as SupervisorAccountRouteImport } from './routes/supervisor.account'
@@ -49,6 +50,11 @@ const PartsRoute = PartsRouteImport.update({
 const PlanningRoute = PlanningRouteImport.update({
   id: '/planning',
   path: '/planning',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfirmCodeRoute = ConfirmCodeRouteImport.update({
+  id: '/confirm/$code',
+  path: '/confirm/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JobJobIdRoute = JobJobIdRouteImport.update({
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/landing': typeof LandingRoute
   '/parts': typeof PartsRoute
   '/planning': typeof PlanningRoute
+  '/confirm/$code': typeof ConfirmCodeRoute
   '/job/$jobId': typeof JobJobIdRoute
   '/supervisor/account': typeof SupervisorAccountRoute
   '/supervisor/new': typeof SupervisorNewRoute
@@ -131,6 +138,7 @@ export interface FileRoutesByTo {
   '/landing': typeof LandingRoute
   '/parts': typeof PartsRoute
   '/planning': typeof PlanningRoute
+  '/confirm/$code': typeof ConfirmCodeRoute
   '/job/$jobId': typeof JobJobIdRoute
   '/supervisor/account': typeof SupervisorAccountRoute
   '/supervisor/new': typeof SupervisorNewRoute
@@ -150,6 +158,7 @@ export interface FileRoutesById {
   '/landing': typeof LandingRoute
   '/parts': typeof PartsRoute
   '/planning': typeof PlanningRoute
+  '/confirm/$code': typeof ConfirmCodeRoute
   '/job/$jobId': typeof JobJobIdRoute
   '/supervisor/account': typeof SupervisorAccountRoute
   '/supervisor/new': typeof SupervisorNewRoute
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/landing'
     | '/parts'
     | '/planning'
+    | '/confirm/$code'
     | '/job/$jobId'
     | '/supervisor/account'
     | '/supervisor/new'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/landing'
     | '/parts'
     | '/planning'
+    | '/confirm/$code'
     | '/job/$jobId'
     | '/supervisor/account'
     | '/supervisor/new'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/landing'
     | '/parts'
     | '/planning'
+    | '/confirm/$code'
     | '/job/$jobId'
     | '/supervisor/account'
     | '/supervisor/new'
@@ -225,6 +237,7 @@ export interface RootRouteChildren {
   LandingRoute: typeof LandingRoute
   PartsRoute: typeof PartsRoute
   PlanningRoute: typeof PlanningRoute
+  ConfirmCodeRoute: typeof ConfirmCodeRoute
   JobJobIdRoute: typeof JobJobIdRoute
   SupervisorAccountRoute: typeof SupervisorAccountRoute
   SupervisorNewRoute: typeof SupervisorNewRoute
@@ -273,6 +286,13 @@ declare module '@tanstack/react-router' {
       path: '/planning'
       fullPath: '/planning'
       preLoaderRoute: typeof PlanningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confirm/$code': {
+      id: '/confirm/$code'
+      path: '/confirm/$code'
+      fullPath: '/confirm/$code'
+      preLoaderRoute: typeof ConfirmCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/job/$jobId': {
@@ -361,6 +381,7 @@ const rootRouteChildren: RootRouteChildren = {
   LandingRoute: LandingRoute,
   PartsRoute: PartsRoute,
   PlanningRoute: PlanningRoute,
+  ConfirmCodeRoute: ConfirmCodeRoute,
   JobJobIdRoute: JobJobIdRoute,
   SupervisorAccountRoute: SupervisorAccountRoute,
   SupervisorNewRoute: SupervisorNewRoute,
