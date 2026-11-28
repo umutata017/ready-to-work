@@ -84,6 +84,53 @@ describe("job activity", () => {
     ]);
   });
 
+  it("shows a new document version as one event, plus its confirmation", () => {
+    const at = "2026-11-27T20:39:00.000Z";
+    const file = (id: string, title: string, extra: Record<string, string> = {}) => ({
+      id,
+      kind: "file" as const,
+      name: `${id}.pdf`,
+      storagePath: `demo/${id}.pdf`,
+      sizeBytes: 1,
+      uploadedBy: "supervisor",
+      createdAt: at,
+      document: { title, type: "Drawing" as const, ...extra },
+    });
+    const job: Job = {
+      ...jobs[0]!,
+      parts: [],
+      files: [
+        file("rev-a", "Flue layout Rev A", { replacedBy: "rev-b" }),
+        file("rev-b", "Flue layout Rev B", { changeNote: "Flue moved", confirmedAt: "2026-11-28T08:00:00.000Z", confirmedBy: "tech-a" }),
+      ],
+      history: [
+        {
+          id: "u-doc",
+          at,
+          kind: "edited",
+          field: "Document (drawing)",
+          oldValue: "Flue layout Rev A",
+          newValue: "Flue layout Rev B",
+          message: "Flue moved",
+          notify: true,
+          actor: "supervisor",
+        },
+      ],
+    };
+    const titles = buildActivity(job).map((item) => item.title);
+    expect(titles.filter((t) => t === "New document version")).toHaveLength(1);
+    expect(titles).not.toContain("Document (drawing) changed");
+    expect(titles).toContain("New version confirmed");
+    const merged = buildActivity(job).find((item) => item.title === "New document version")!;
+    expect(merged).toMatchObject({
+      change: { from: "Flue layout Rev A", to: "Flue layout Rev B" },
+      detail: "Drawing · v2",
+      note: "Flue moved",
+      by: "Supervisor",
+      unseen: true,
+    });
+  });
+
   it("does not invent a time for events without one", () => {
     const report = { id: "r", technicianId: "tech-a", status: "draft" } as JobReport;
     expect(buildActivity({ ...jobs[1]!, history: [] }, report)).toEqual([]);

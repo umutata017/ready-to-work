@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { useState, type PointerEvent } from "react";
 import {
   ArrowLeft,
   Briefcase,
@@ -148,21 +149,65 @@ function useIsActive() {
   return (item: NavItem) => item.active ?? (item.to !== undefined && pathname === item.to);
 }
 
-/** Bottom bar on phones. */
+/** delay: how far the wave already got on the previous bar (ms), so it continues instead of restarting. */
+type Glow = { id: number; x: number; y: number; delay: number };
+
+/** Same as the animation length in .nav-glow (styles.css). */
+const GLOW_MS = 1000;
+
+/**
+ * Every screen draws its own bar, so a tab switch replaces the bar mid-wave. Recent taps are
+ * kept here, and the new bar continues every wave that is still running from where it was
+ * (a negative animation delay), so quick taps on two tabs show two waves side by side.
+ */
+let recentTaps: { x: number; y: number; at: number }[] = [];
+let glowIds = 0;
+
+/** Bottom bar on phones. A tap sends a wave out from behind the icon (see .nav-glow). */
 export function NavBottomBar({ items, back }: { items: NavItem[]; back?: NavBack | undefined }) {
   const isActive = useIsActive();
   const columns = items.length + (back ? 1 : 0);
+  const [glows, setGlows] = useState<Glow[]>(() => {
+    const now = Date.now();
+    return recentTaps
+      .filter((tap) => now - tap.at < GLOW_MS - 50)
+      .map((tap) => ({ id: glowIds++, x: tap.x, y: tap.y, delay: now - tap.at }));
+  });
+
+  function glow(event: PointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    const bar = event.currentTarget.getBoundingClientRect();
+    // The wave starts behind the tapped icon, not where the finger happened to land.
+    const icon = (event.target as HTMLElement).closest("li")?.querySelector("span")?.getBoundingClientRect();
+    if (!icon) return;
+    const now = Date.now();
+    const point = { x: icon.left + icon.width / 2 - bar.left, y: icon.top + icon.height / 2 - bar.top, at: now };
+    recentTaps = [...recentTaps.filter((tap) => now - tap.at < GLOW_MS), point].slice(-4);
+    const tap = { id: glowIds++, x: point.x, y: point.y, delay: 0 };
+    setGlows((list) => [...list.slice(-3), tap]);
+  }
+
   return (
     <nav
       aria-label="Main"
-      className="bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-bar backdrop-blur-md lg:hidden"
+      onPointerDown={glow}
+      className="relative overflow-hidden bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-bar backdrop-blur-md lg:hidden [&_a]:[-webkit-tap-highlight-color:transparent]"
     >
-      <ul className="mx-auto grid max-w-3xl" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+      {glows.map((g) => (
+        <span
+          key={g.id}
+          aria-hidden
+          className="nav-glow"
+          style={{ left: g.x, top: g.y, animationDelay: `-${g.delay}ms` }}
+          onAnimationEnd={() => setGlows((list) => list.filter((item) => item.id !== g.id))}
+        />
+      ))}
+      <ul className="relative mx-auto grid max-w-3xl" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {back && (
           <li className="border-r border-border">
             <Link to={back.to} className={barItemClass(false)}>
-              <span className="grid h-7 w-12 place-items-center">
-                <ArrowLeft className="size-[1.375rem]" strokeWidth={1.75} aria-hidden />
+              <span className="grid h-8 w-14 place-items-center">
+                <ArrowLeft className="size-[1.65rem]" strokeWidth={1.75} aria-hidden />
               </span>
               <span className="truncate">{back.label}</span>
             </Link>
@@ -180,7 +225,7 @@ export function NavBottomBar({ items, back }: { items: NavItem[]; back?: NavBack
 
 const barItemClass = (active: boolean) =>
   cn(
-    "flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold tracking-wide transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring/30",
+    "flex min-h-[4.8rem] w-full flex-col items-center justify-center gap-1 px-1 text-[13px] font-semibold tracking-wide transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ring/30",
     active ? "text-brand-ink" : "text-muted-foreground hover:text-foreground",
   );
 
@@ -190,11 +235,10 @@ function BarItem({ item, active }: { item: NavItem; active: boolean }) {
     <>
       <span
         className={cn(
-          "relative grid h-7 w-14 place-items-center rounded-full transition-colors",
-          active && "bg-primary/60",
+          "relative grid h-8 w-16 place-items-center",
         )}
       >
-        <Icon className="size-[1.375rem]" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
+        <Icon className="size-[1.65rem]" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
         <Badge count={item.badge} tone={item.badgeTone} label={item.badgeLabel} />
         <Badge count={item.goodBadge} tone="good" label={item.goodBadgeLabel} />
       </span>

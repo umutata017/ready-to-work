@@ -145,12 +145,6 @@ export function jobCode(job: Pick<Job, "id" | "number">): string {
   return `J${year}-${String(job.number.sequence).padStart(4, "0")}`;
 }
 
-function ordinal(n: number): string {
-  const lastTwo = n % 100;
-  if (lastTwo >= 11 && lastTwo <= 13) return `${n}th`;
-  return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
-}
-
 /** Order number that carries the job number, e.g. "J26-0042-P1". */
 export function partOrderCode(job: Pick<Job, "id" | "number">, order: Pick<PartOrder, "seq">): string {
   return `${jobCode(job)}-P${order.seq}`;
@@ -192,11 +186,6 @@ export function workspaceState(job: Pick<Job, "workspace" | "workspaceAvailable"
 /** The person behind a history entry, or undefined when the row does not say. */
 export function actorName(actor: string | undefined): string | undefined {
   return actor ? requesterName(actor) : undefined;
-}
-
-/** Plain-language meaning of the job code, e.g. "42nd job of 2026". */
-export function jobNumberMeaning(job: Pick<Job, "number">): string | undefined {
-  return job.number ? `${ordinal(job.number.sequence)} job of ${job.number.year}` : undefined;
 }
 
 export const SUPERVISOR_PHONE = "+31612345678";

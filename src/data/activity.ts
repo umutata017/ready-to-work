@@ -4,6 +4,7 @@ import {
   requesterName,
   technicianName,
   type Job,
+  type JobFile,
 } from "./jobs";
 import { directlyReplaced, documentVersion } from "./documents";
 import { formatClock, relativeDayLabel } from "./planning";
@@ -56,11 +57,44 @@ const STATUS_WORDS: Record<string, string> = {
 
 const SUPERVISOR = "Supervisor";
 
+/**
+ * A new document version is stored twice: as the file, and as a history entry that notifies the
+ * technician. Find the file behind such an entry, so the feed shows it as one event.
+ */
+function documentForEntry(job: Job, entry: Job["history"][number]): JobFile | undefined {
+  if (entry.kind !== "edited" || !entry.field.startsWith("Document")) return undefined;
+  const at = new Date(entry.at).getTime();
+  return (job.files ?? []).find(
+    (file) =>
+      file.document?.title === entry.newValue &&
+      directlyReplaced(job, file.id).length > 0 &&
+      Math.abs(new Date(file.createdAt).getTime() - at) < 5 * 60 * 1000,
+  );
+}
+
 export function buildActivity(job: Job, report?: JobReport): ActivityItem[] {
   const items: ActivityItem[] = [];
+  // Files already shown through their history entry.
+  const shownFiles = new Set<string>();
 
   for (const entry of job.history) {
-    switch (entry.kind) {
+    const document = documentForEntry(job, entry);
+    if (document?.document) {
+      shownFiles.add(document.id);
+      items.push({
+        id: entry.id,
+        at: entry.at,
+        title: "New document version",
+        change: entry.oldValue ? { from: entry.oldValue, to: entry.newValue } : undefined,
+        detail: `${document.document.type} · v${documentVersion(job, document.id)}`,
+        note: entry.message,
+        by: actorName(entry.actor) ?? SUPERVISOR,
+        tone: "attention",
+        icon: "file",
+        unseen: entry.notify && !entry.seenAt,
+      });
+    }
+    switch (document ? "merged" : entry.kind) {
       case "created":
         items.push({ id: entry.id, at: entry.at, title: "Job created", detail: entry.newValue, by: actorName(entry.actor) ?? SUPERVISOR, tone: "info", icon: "created" });
         break;
@@ -196,6 +230,21 @@ export function buildActivity(job: Job, report?: JobReport): ActivityItem[] {
   }
 
   for (const file of job.files ?? []) {
+    if (shownFiles.has(file.id)) {
+      // Shown above as one event; only add when the technician confirmed it.
+      if (file.document?.confirmedAt) {
+        items.push({
+          id: `${file.id}-confirmed`,
+          at: file.document.confirmedAt,
+          title: "New version confirmed",
+          detail: `${file.document.title} · ${file.document.type} · v${documentVersion(job, file.id)}`,
+          by: file.document.confirmedBy ? requesterName(file.document.confirmedBy) : "Technician",
+          tone: "success",
+          icon: "seen",
+        });
+      }
+      continue;
+    }
     if (file.kind === "file" && file.document) {
       const replaced = directlyReplaced(job, file.id);
       const what = `${file.document.title} · ${file.document.type} · v${documentVersion(job, file.id)}`;

@@ -51,8 +51,8 @@ export function AppShell({
   // Room under the content so the fixed bars never cover it.
   const paddingBottom = nav
     ? action
-      ? "pb-40 lg:pb-28"
-      : "pb-24 lg:pb-12"
+      ? "pb-44 lg:pb-28"
+      : "pb-28 lg:pb-12"
     : action
       ? "pb-28"
       : "pb-6";

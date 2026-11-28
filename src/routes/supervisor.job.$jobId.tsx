@@ -33,7 +33,7 @@ import { PhotosPanel } from "@/components/field/PhotosPanel";
 import { RemoveJobPanel } from "@/components/field/RemoveJobPanel";
 import { ReadinessBadge, WorkspacePanel } from "@/components/field/WorkspacePanel";
 import { jobReadiness } from "@/data/readiness";
-import { jobCode, jobNumberMeaning, openPartOrders, technicianName, type Job } from "@/data/jobs";
+import { jobCode, openPartOrders, technicianName, type Job } from "@/data/jobs";
 import { REPORT_STATUS_LABELS, displayStatus, formatTime, openEntries, type JobReport } from "@/data/store";
 import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
@@ -206,7 +206,6 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
 }
 
 function ReportTab({ job, report }: { job: Job; report: JobReport | undefined }) {
-  const meaning = jobNumberMeaning(job);
   return (
     <section className="space-y-3">
       <SectionTitle
@@ -296,7 +295,6 @@ function ReportTab({ job, report }: { job: Job; report: JobReport | undefined })
             )}
             <span>{report.submittedAt ? `Submitted ${formatTime(report.submittedAt)}` : "Draft, not submitted yet"}</span>
             {report.reviewedAt && <span>Reviewed {formatTime(report.reviewedAt)}</span>}
-            {meaning && <span>{meaning}</span>}
           </div>
         </div>
       )}

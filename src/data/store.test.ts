@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobCode, jobNumberMeaning, jobs, openPartOrders, partOrderCode } from "./jobs";
+import { jobCode, jobs, openPartOrders, partOrderCode } from "./jobs";
 import {
   displayStatus,
   formatFileSize,
@@ -26,9 +26,6 @@ describe("Supabase job data helpers", () => {
     expect(jobCode(jobs[0]!)).toBe("J26-0001");
     expect(jobCode({ id: "x", number: { year: 2026, sequence: 42 } })).toBe("J26-0042");
     expect(jobCode({ id: "x", number: { year: 2027, sequence: 12345 } })).toBe("J27-12345");
-    expect(jobNumberMeaning(jobs[0]!)).toBe("1st job of 2026");
-    expect(jobNumberMeaning({ number: { year: 2026, sequence: 42 } })).toBe("42nd job of 2026");
-    expect(jobNumberMeaning({ number: { year: 2026, sequence: 13 } })).toBe("13th job of 2026");
     expect(jobCode({ id: "J-2481" })).toBe("J-2481"); // before the migration is applied
   });
 

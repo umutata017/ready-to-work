@@ -214,3 +214,79 @@
 @layer utilities {
   .font-display { font-weight: 700; letter-spacing: -0.02em; }
 }
+
+/*
+ * Bottom bar: a wave spreads out from behind the tapped icon and fades within a second.
+ * Without motion (reduced-motion setting) the glow is skipped.
+ */
+@keyframes nav-glow {
+  0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+@layer components {
+  .nav-glow {
+    position: absolute;
+    width: 14rem;
+    height: 14rem;
+    border-radius: 9999px;
+    pointer-events: none;
+    background: radial-gradient(
+      circle,
+      color-mix(in oklab, var(--brand-ink) 68%, transparent) 0%,
+      color-mix(in oklab, var(--brand-ink) 42%, transparent) 35%,
+      color-mix(in oklab, var(--brand-ink) 15%, transparent) 55%,
+      transparent 70%
+    );
+    animation: nav-glow 1s cubic-bezier(0.15, 0.6, 0.35, 1) forwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-glow { display: none; }
+  }
+}
+
+/* Loading splash: the gear teeth of the AQ logo turn slowly while the app loads. */
+@keyframes splash-spin {
+  to { transform: rotate(360deg); }
+}
+@layer components {
+  .splash-teeth {
+    transform-box: view-box;
+    animation: splash-spin 7s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .splash-teeth { animation: none; }
+  }
+}
+
+/* Loading splash: a faint blue light behind the logo, which pulses once when loading completes. */
+@keyframes splash-halo-breathe {
+  0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(0.92); }
+  50% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.04); }
+}
+@keyframes splash-halo-done {
+  from { opacity: 0.9; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+}
+@layer components {
+  .splash-backdrop {
+    background:
+      radial-gradient(70% 50% at 50% 42%, color-mix(in oklab, var(--brand-ink) 10%, var(--background)), var(--background) 70%);
+  }
+  .splash-halo {
+    position: absolute;
+    left: 72%;
+    top: 46%;
+    width: 16rem;
+    height: 16rem;
+    border-radius: 9999px;
+    pointer-events: none;
+    background: radial-gradient(circle, color-mix(in oklab, var(--brand-ink) 30%, transparent) 0%, transparent 65%);
+    animation: splash-halo-breathe 2.4s ease-in-out infinite;
+  }
+  .splash-halo-done {
+    animation: splash-halo-done 700ms ease-out forwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .splash-halo { animation: none; }
+  }
+}

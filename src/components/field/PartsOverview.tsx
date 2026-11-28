@@ -100,7 +100,7 @@ export function PartsOverview({ jobs, role }: { jobs: Job[]; role: "technician" 
         <button
           type="button"
           onClick={showNextArrival}
-          className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex min-h-12 items-center gap-2 rounded-full bg-success px-5 font-semibold text-success-foreground shadow-raised transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-success/40 active:scale-[0.98] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 lg:bottom-8 lg:right-8"
+          className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom))] right-4 z-40 inline-flex min-h-12 items-center gap-2 rounded-full bg-success px-5 font-semibold text-success-foreground shadow-raised transition hover:brightness-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-success/40 active:scale-[0.98] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 lg:bottom-8 lg:right-8"
         >
           <PackageCheck className="size-5" aria-hidden />
           {jumped ? "Next arrived part" : arrivals.length === 1 ? "A part arrived" : "Parts arrived"}

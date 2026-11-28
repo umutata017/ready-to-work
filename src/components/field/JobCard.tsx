@@ -5,7 +5,6 @@ import { buildActivity, formatActivityTime } from "@/data/activity";
 import {
   CANCEL_REASON_LABELS,
   jobCode,
-  jobNumberMeaning,
   openPartOrders,
   type Job,
 } from "@/data/jobs";
@@ -104,7 +103,6 @@ export function JobCard({
           <span
             className="font-mono text-xs font-semibold tracking-wide text-muted-foreground"
             aria-label="Job number"
-            title={jobNumberMeaning(job)}
           >
             {jobCode(job)}
           </span>

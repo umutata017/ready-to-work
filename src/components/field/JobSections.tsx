@@ -12,7 +12,7 @@ import {
   Phone,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { SUPERVISOR_PHONE, jobCode, jobNumberMeaning, type Job, type UpdateEntry } from "@/data/jobs";
+import { SUPERVISOR_PHONE, jobCode, type Job, type UpdateEntry } from "@/data/jobs";
 import { formatClock, formatShortDay, jobTimeslot, relativeDayLabel } from "@/data/planning";
 import { jobStages } from "@/data/progress";
 import type { ReportStatus } from "@/data/store";
@@ -41,7 +41,6 @@ export function SectionTitle({ children, aside }: { children: ReactNode; aside?:
  * customer, then when (highlighted), then where (with navigation), then the job number.
  */
 export function JobInfoCard({ job, showContact = false }: { job: Job; showContact?: boolean }) {
-  const meaning = jobNumberMeaning(job);
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.address)}`;
   const start = job.schedule ? new Date(job.schedule.start) : undefined;
   const end = job.schedule ? new Date(job.schedule.end) : undefined;
@@ -53,9 +52,6 @@ export function JobInfoCard({ job, showContact = false }: { job: Job; showContac
           <p className="text-xs font-medium text-muted-foreground">Customer</p>
           <p className="mt-0.5 break-words text-lg font-semibold leading-snug">{job.customer}</p>
         </div>
-        {meaning && (
-          <span className="shrink-0 pt-0.5 text-xs font-medium text-muted-foreground">{meaning}</span>
-        )}
       </div>
 
       <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2">

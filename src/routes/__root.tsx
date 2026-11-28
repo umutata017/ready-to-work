@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { TechnicianProvider } from "../state/technician";
+import { LoadingSplash } from "../components/field/LoadingSplash";
 import { applyStoredPreferences } from "../state/preferences";
 import { listenForInstallPrompt } from "../lib/install";
 
@@ -139,6 +140,7 @@ function RootComponent() {
       <TechnicianProvider>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
+        <LoadingSplash />
       </TechnicianProvider>
     </QueryClientProvider>
   );
