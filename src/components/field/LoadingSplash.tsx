@@ -188,18 +188,23 @@ export function LoadingSplash() {
     <div
       role="status"
       aria-label="Loading AdvantiQ"
-      className="splash-backdrop fixed inset-0 z-[100] grid place-items-center transition-opacity ease-out"
+      className="fixed inset-0 z-[100] grid place-items-center bg-background transition-opacity ease-out"
       style={{ opacity: phase === "fading" ? 0 : 1, transitionDuration: `${FADE_MS}ms` }}
     >
-      {/* A soft halo behind the logo, and a light pulse when loading completes. */}
-      <div className="flex flex-col items-center">
-        <div className="relative">
+      {/* The blue light fades in, so the plain start matches the phone's own launch screen. */}
+      <div aria-hidden className="splash-backdrop absolute inset-0" />
+      {/*
+        The logo sits in the exact centre, like the icon on the phone's launch screen, and
+        grows from that icon's size to full size: the phone's logo seems to come alive.
+      */}
+      <div className="relative">
+        <div className="splash-logo-intro relative">
           <span aria-hidden className={phase === "loading" ? "splash-halo" : "splash-halo splash-halo-done"} />
           <AnimatedLogo progress={progress} className="relative w-64 max-w-[68vw]" />
         </div>
         <div
-          className="mt-8 flex flex-col items-center gap-3 transition-[opacity,transform] duration-700 ease-out"
-          style={{ opacity: Math.min(1, progress * 1.6), transform: `translateY(${(1 - Math.min(1, progress * 1.6)) * 8}px)` }}
+          className="absolute left-1/2 top-full mt-8 flex w-max -translate-x-1/2 flex-col items-center gap-3 transition-[opacity,margin] duration-700 ease-out"
+          style={{ opacity: Math.min(1, progress * 1.6), marginTop: `${2 + (1 - Math.min(1, progress * 1.6)) * 0.5}rem` }}
         >
           <BrandMark className="text-foreground text-[1.75rem] tracking-[0.32em]" />
           <span className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.45em] text-muted-foreground">

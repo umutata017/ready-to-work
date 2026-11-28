@@ -259,6 +259,12 @@
 }
 
 /* Loading splash: a faint blue light behind the logo, which pulses once when loading completes. */
+@keyframes splash-fade-in {
+  from { opacity: 0; }
+}
+@keyframes splash-logo-grow {
+  from { transform: scale(0.62); }
+}
 @keyframes splash-halo-breathe {
   0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(0.92); }
   50% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.04); }
@@ -270,7 +276,12 @@
 @layer components {
   .splash-backdrop {
     background:
-      radial-gradient(70% 50% at 50% 42%, color-mix(in oklab, var(--brand-ink) 10%, var(--background)), var(--background) 70%);
+      radial-gradient(70% 50% at 50% 50%, color-mix(in oklab, var(--brand-ink) 10%, var(--background)), var(--background) 70%);
+    animation: splash-fade-in 700ms ease-out both;
+  }
+  /* Starts at the size of the logo on the phone's own launch screen, then grows to full size. */
+  .splash-logo-intro {
+    animation: splash-logo-grow 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
   .splash-halo {
     position: absolute;
@@ -287,6 +298,8 @@
     animation: splash-halo-done 700ms ease-out forwards;
   }
   @media (prefers-reduced-motion: reduce) {
-    .splash-halo { animation: none; }
+    .splash-halo,
+    .splash-logo-intro,
+    .splash-backdrop { animation: none; }
   }
 }
