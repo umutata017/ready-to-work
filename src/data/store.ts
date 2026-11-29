@@ -340,6 +340,11 @@ export function formatTime(iso: string): string {
   });
 }
 
+/** Older history rows (and the site's link answers) say "Free" / "Not free"; the app says "Available". */
+function workspaceWord(value: string): string {
+  return value === "Free" ? "Available" : value === "Not free" ? "Not available" : value;
+}
+
 function mapJob(
   job: JobRow,
   tasks: TaskRow[],
@@ -421,8 +426,8 @@ function mapJob(
         at: update.created_at,
         kind: update.kind,
         field: update.field,
-        oldValue: update.old_value,
-        newValue: update.new_value,
+        oldValue: update.kind === "workspace" ? workspaceWord(update.old_value) : update.old_value,
+        newValue: update.kind === "workspace" ? workspaceWord(update.new_value) : update.new_value,
         taskId: update.task_id ? localChildId(update.task_id) : undefined,
         message: update.message ?? undefined,
         notify: update.notify,

@@ -198,14 +198,14 @@ export function JobForm({
             />
           </label>
           <label className="min-w-0 sm:col-span-2">
-            <span className="mb-1 block text-xs font-medium text-muted-foreground">Workspace free at the planned time?</span>
+            <span className="mb-1 block text-xs font-medium text-muted-foreground">Workspace available at the planned time?</span>
             <FieldSelect
               value={draft.workspace}
               onChange={(e) => setDraft({ ...draft, workspace: e.target.value as WorkspaceState })}
             >
               {(["unconfirmed", "free", "not-free"] as const).map((state) => (
                 <option key={state} value={state}>
-                  {state === "free" ? "Free (I confirmed it)" : WORKSPACE_STATE_LABELS[state]}
+                  {state === "free" ? "Available (I confirmed it)" : WORKSPACE_STATE_LABELS[state]}
                 </option>
               ))}
             </FieldSelect>

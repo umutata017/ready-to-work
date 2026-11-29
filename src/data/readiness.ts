@@ -33,7 +33,7 @@ export function jobReadiness(job: Job, options: { hasOpenUpdate: boolean }): Rea
   const workspace = workspaceState(job);
   if (workspace === "not-free") {
     const note = job.workspace?.note;
-    reasons.push({ level: "no-go", kind: "workspace", text: note ? `Workspace not free: ${note}` : "Workspace not free" });
+    reasons.push({ level: "no-go", kind: "workspace", text: note ? `Workspace not available: ${note}` : "Workspace not available" });
   } else if (workspace === "unconfirmed") {
     reasons.push({ level: "check", kind: "workspace", text: "Workspace not confirmed" });
   }
@@ -78,7 +78,7 @@ export function workspaceNotice(
   if (state === "not-free") return "not-free";
   const freeAgain =
     state === "free" &&
-    job.history.some((entry) => entry.kind === "workspace" && entry.notify && !entry.seenAt && entry.newValue === "Free");
+    job.history.some((entry) => entry.kind === "workspace" && entry.notify && !entry.seenAt && entry.newValue === "Available");
   return freeAgain ? "free-again" : undefined;
 }
 
@@ -157,7 +157,7 @@ export function confirmMessage(job: Pick<Job, "project" | "address" | "schedule"
     : "the planned time";
   return (
     `${name ? `Hello ${name}, ` : "Hello, "}our technician is planned for "${job.project}" at ${job.address} on ${when}. ` +
-    `Is the workspace free and reachable then? Please tap to answer: ${link}`
+    `Is the workspace available and reachable then? Please tap to answer: ${link}`
   );
 }
 

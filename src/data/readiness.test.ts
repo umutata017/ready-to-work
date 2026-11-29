@@ -39,7 +39,7 @@ describe("job readiness", () => {
     const notFree = jobReadiness(job({ workspace: { state: "not-free", by: "site", note: "Painters still working" } }), none);
     expect(notFree).toEqual({
       level: "no-go",
-      reasons: [{ level: "no-go", kind: "workspace", text: "Workspace not free: Painters still working" }],
+      reasons: [{ level: "no-go", kind: "workspace", text: "Workspace not available: Painters still working" }],
     });
 
     const missing = jobReadiness(
@@ -82,19 +82,19 @@ describe("job readiness", () => {
       at: at("2026-12-02", "14:02"),
       kind: "workspace" as const,
       field: "Workspace",
-      oldValue: "Not free",
+      oldValue: "Not available",
       newValue,
       notify: true,
       seenAt,
       actor: "site",
     });
     expect(workspaceNotice(job({ workspace: { state: "not-free", by: "site" } }))).toBe("not-free");
-    expect(workspaceNotice(job({ history: [answer("Free")] }))).toBe("free-again");
-    expect(workspaceNotice(job({ history: [answer("Free", at("2026-12-02", "15:00"))] }))).toBeUndefined();
+    expect(workspaceNotice(job({ history: [answer("Available")] }))).toBe("free-again");
+    expect(workspaceNotice(job({ history: [answer("Available", at("2026-12-02", "15:00"))] }))).toBeUndefined();
     expect(workspaceNotice(base)).toBeUndefined();
     // Not shown once work started or for cancelled jobs.
     expect(workspaceNotice(job({ workspace: { state: "not-free" }, status: "ready", startedAt: at("2026-12-03", "09:00") }))).toBeUndefined();
-    expect(workspaceNotice(job({ history: [answer("Free")], cancellation: { reason: "resident", at: "" } }))).toBeUndefined();
+    expect(workspaceNotice(job({ history: [answer("Available")], cancellation: { reason: "resident", at: "" } }))).toBeUndefined();
   });
 
   it("says who confirmed the workspace and when", () => {
@@ -145,7 +145,7 @@ describe("confirmation link", () => {
     );
     expect(message).toBe(
       'Hello Mr. Bakker, our technician is planned for "Heat pump installation" at Kanaalstraat 88, Amersfoort on Thu 3 Dec, 09:00–15:00. ' +
-        "Is the workspace free and reachable then? Please tap to answer: https://app.example/confirm/abc123def456ghi7",
+        "Is the workspace available and reachable then? Please tap to answer: https://app.example/confirm/abc123def456ghi7",
     );
   });
 

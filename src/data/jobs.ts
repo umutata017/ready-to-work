@@ -87,12 +87,12 @@ export type DocumentInfo = {
   confirmedBy?: string | undefined;
 };
 
-/** Whether the workspace is free at the planned time, and who said so. */
+/** Whether the workspace is available at the planned time, and who said so. */
 export type WorkspaceState = "unconfirmed" | "free" | "not-free";
 export const WORKSPACE_STATE_LABELS: Record<WorkspaceState, string> = {
   unconfirmed: "Not confirmed",
-  free: "Free",
-  "not-free": "Not free",
+  free: "Available",
+  "not-free": "Not available",
 };
 export type WorkspaceCheck = {
   state: WorkspaceState;
@@ -199,7 +199,7 @@ export const JOB_TYPES = ["Heating", "Electrical", "Mechanical", "Welding"] as c
 export const REPORT_PROBLEM_TAGS = [
   "Wrong specification",
   "Missing equipment",
-  "Workspace not free",
+  "Workspace not available",
   "Drawing outdated",
   "Other",
 ] as const;

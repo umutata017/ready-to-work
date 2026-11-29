@@ -154,15 +154,15 @@ export function buildActivity(job: Job, reports?: JobReport | JobReport[]): Acti
           id: entry.id,
           at: entry.at,
           title:
-            entry.newValue === "Free"
-              ? "Workspace confirmed free"
-              : entry.newValue === "Not free"
-                ? "Workspace not free"
+            entry.newValue === "Available"
+              ? "Workspace confirmed available"
+              : entry.newValue === "Not available"
+                ? "Workspace not available"
                 : "Workspace to be confirmed again",
           change: entry.oldValue ? { from: entry.oldValue, to: entry.newValue } : undefined,
           note: entry.message,
           by: actorName(entry.actor),
-          tone: entry.newValue === "Free" ? "success" : entry.newValue === "Not free" ? "danger" : "info",
+          tone: entry.newValue === "Available" ? "success" : entry.newValue === "Not available" ? "danger" : "info",
           icon: "workspace",
           unseen: entry.notify && !entry.seenAt,
         });

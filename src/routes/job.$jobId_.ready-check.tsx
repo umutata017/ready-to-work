@@ -207,7 +207,7 @@ function ReadyCheck() {
       >
         <h2 className="text-lg font-bold">Workspace</h2>
         <WorkspaceLine job={job} className="mt-2" />
-        <p className="mt-3 text-sm font-medium text-muted-foreground">Is the workspace free and reachable now?</p>
+        <p className="mt-3 text-sm font-medium text-muted-foreground">Is the workspace available and reachable now?</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           {(["free", "not-free"] as const).map((option) => (
             <button
@@ -218,7 +218,7 @@ function ReadyCheck() {
               onClick={() => void save(() => setWorkspace(job.id, option))}
               className={`min-h-tap rounded-2xl px-2 text-sm font-bold ${workspace === option ? (option === "free" ? "bg-success text-success-foreground" : "bg-cancel-foreground text-white") : "bg-muted text-muted-foreground"}`}
             >
-              {option === "free" ? "Free" : "Not free"}
+              {option === "free" ? "Available" : "Not available"}
             </button>
           ))}
         </div>
@@ -232,7 +232,7 @@ function ReadyCheck() {
         <p className="mt-1 text-sm font-medium text-muted-foreground">
           {summary.ready
             ? "All checks are complete."
-            : `${summary.checkedItems} of ${summary.totalItems} items confirmed${summary.missingItems ? ` · ${summary.missingItems} missing` : ""}${workspace === "not-free" ? " · workspace not free" : workspace === "unconfirmed" ? " · workspace not confirmed" : ""}${summary.unconfirmedDocuments ? ` · ${summary.unconfirmedDocuments} new ${summary.unconfirmedDocuments === 1 ? "version" : "versions"} to confirm` : ""}.`}
+            : `${summary.checkedItems} of ${summary.totalItems} items confirmed${summary.missingItems ? ` · ${summary.missingItems} missing` : ""}${workspace === "not-free" ? " · workspace not available" : workspace === "unconfirmed" ? " · workspace not confirmed" : ""}${summary.unconfirmedDocuments ? ` · ${summary.unconfirmedDocuments} new ${summary.unconfirmedDocuments === 1 ? "version" : "versions"} to confirm` : ""}.`}
         </p>
         <FieldButton
           className="mt-4"

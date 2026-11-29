@@ -11,7 +11,7 @@ export const Route = createFileRoute("/confirm/$code")({
   head: () => ({
     meta: [
       { title: "Confirm workspace — AdvantiQ" },
-      { name: "description", content: "Tell the technician whether the workspace is free at the planned time." },
+      { name: "description", content: "Tell the technician whether the workspace is available at the planned time." },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -86,7 +86,7 @@ function ConfirmWorkspace() {
   const state = request.workspace.state;
 
   return (
-    <AppShell title="Is the workspace free?" subtitle={request.siteContactName ? `For ${request.siteContactName}` : undefined}>
+    <AppShell title="Is the workspace available?" subtitle={request.siteContactName ? `For ${request.siteContactName}` : undefined}>
       <section className="space-y-4 rounded-2xl border border-border bg-card p-5 shadow-card">
         <div>
           <p className="text-xs font-medium text-muted-foreground">Job</p>
@@ -127,7 +127,7 @@ function ConfirmWorkspace() {
             >
               <p className={`flex items-center gap-2 text-lg font-bold ${state === "free" ? "text-success" : "text-cancel-foreground"}`}>
                 {state === "free" ? <CheckCircle2 className="size-6" aria-hidden /> : <XCircle className="size-6" aria-hidden />}
-                {state === "free" ? "Confirmed: the workspace is free" : "Noted: the workspace is not free"}
+                {state === "free" ? "Confirmed: the workspace is available" : "Noted: the workspace is not available"}
               </p>
               {request.workspace.note && <p className="mt-1 font-medium">“{request.workspace.note}”</p>}
               <p className="mt-2 text-sm font-medium text-muted-foreground">
@@ -138,7 +138,7 @@ function ConfirmWorkspace() {
 
           <section className="space-y-3">
             <p className="font-semibold">
-              Will the workspace be free and reachable for the technician at this time?
+              Will the workspace be available and reachable for the technician at this time?
             </p>
             {answering === "not-free" ? (
               <div className="space-y-3 rounded-2xl border border-cancel-border bg-cancel-surface p-4">
@@ -152,7 +152,7 @@ function ConfirmWorkspace() {
                   />
                 </label>
                 <FieldButton variant="danger" disabled={busy} onClick={() => void answer(false)}>
-                  <XCircle className="size-5" /> {busy ? "Sending…" : "Send: not free"}
+                  <XCircle className="size-5" /> {busy ? "Sending…" : "Send: not available"}
                 </FieldButton>
                 <FieldButton variant="tile" className="min-h-tap flex-row text-base" onClick={() => setAnswering(null)}>
                   Back
@@ -161,10 +161,10 @@ function ConfirmWorkspace() {
             ) : (
               <div className="grid gap-3">
                 <FieldButton variant="success" disabled={busy} onClick={() => void answer(true)}>
-                  <CheckCircle2 className="size-5" /> {busy ? "Sending…" : "Yes, it’s free"}
+                  <CheckCircle2 className="size-5" /> {busy ? "Sending…" : "Yes, it’s available"}
                 </FieldButton>
                 <FieldButton variant="tile" className="min-h-tap flex-row text-base" onClick={() => setAnswering("not-free")}>
-                  <XCircle className="size-5" /> No, it’s not free
+                  <XCircle className="size-5" /> No, it’s not available
                 </FieldButton>
               </div>
             )}

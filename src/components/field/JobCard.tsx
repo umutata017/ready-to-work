@@ -142,9 +142,9 @@ export function JobCard({
               <DoorOpen className="size-4 shrink-0" aria-hidden />
               <dd className="min-w-0 truncate font-semibold">
                 {workspace === "free"
-                  ? "Workspace confirmed free"
+                  ? "Workspace confirmed available"
                   : workspace === "not-free"
-                    ? `Workspace not free${job.workspace?.note ? `: ${job.workspace.note}` : ""}`
+                    ? `Workspace not available${job.workspace?.note ? `: ${job.workspace.note}` : ""}`
                     : "Workspace not confirmed yet"}
               </dd>
             </div>

@@ -59,7 +59,7 @@ export function WorkspaceLine({ job, className }: { job: Job; className?: string
             state === "free" ? "text-success" : state === "not-free" ? "text-cancel-foreground" : "text-change-foreground",
           )}
         >
-          {state === "free" ? "Workspace free" : state === "not-free" ? "Workspace not free" : "Workspace not confirmed yet"}
+          {state === "free" ? "Workspace available" : state === "not-free" ? "Workspace not available" : "Workspace not confirmed yet"}
         </span>
         {confirmed && <span className="block font-medium text-muted-foreground">{confirmed}</span>}
         {job.workspace?.note && <span className="block font-medium text-muted-foreground">“{job.workspace.note}”</span>}
@@ -83,7 +83,7 @@ export function DontTravelNotice({ job }: { job: Job }) {
         className="rounded-2xl border border-success bg-card p-5 text-success shadow-card"
       >
         <p className="flex items-center gap-2 text-lg font-bold">
-          <CheckCircle2 className="size-6 shrink-0" aria-hidden /> Workspace free again
+          <CheckCircle2 className="size-6 shrink-0" aria-hidden /> Workspace available again
         </p>
         {confirmed && <p className="mt-1 font-medium">{confirmed}</p>}
         {job.workspace?.note && <p className="mt-1 font-medium text-muted-foreground">“{job.workspace.note}”</p>}
@@ -97,7 +97,7 @@ export function DontTravelNotice({ job }: { job: Job }) {
       className="rounded-2xl border border-cancel-border bg-cancel-surface p-5 text-cancel-foreground shadow-card"
     >
       <p className="flex items-center gap-2 text-lg font-bold">
-        <XCircle className="size-6 shrink-0" aria-hidden /> Don’t travel yet: workspace not free
+        <XCircle className="size-6 shrink-0" aria-hidden /> Don’t travel yet: workspace not available
       </p>
       {job.workspace?.note && <p className="mt-1 font-medium">“{job.workspace.note}”</p>}
       <p className="mt-2 text-sm font-medium">Wait for the supervisor or call them before you go.</p>
@@ -209,7 +209,7 @@ export function WorkspacePanel({ job }: { job: Job }) {
             {reportingNotFree ? (
               <div className="space-y-2 rounded-xl bg-cancel-surface p-3">
                 <label className="block text-sm font-semibold text-cancel-foreground">
-                  Why is it not free? (optional)
+                  Why is it not available? (optional)
                   <TextInput
                     className="mt-1"
                     value={note}
@@ -219,7 +219,7 @@ export function WorkspacePanel({ job }: { job: Job }) {
                 </label>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <FieldButton variant="danger" className="text-base" disabled={busy} onClick={() => void save("not-free", note)}>
-                    <XCircle className="size-5" /> {busy ? "Saving…" : "Mark not free"}
+                    <XCircle className="size-5" /> {busy ? "Saving…" : "Mark not available"}
                   </FieldButton>
                   <FieldButton variant="tile" className="min-h-tap flex-row text-base" onClick={() => setReportingNotFree(false)}>
                     Cancel
@@ -230,12 +230,12 @@ export function WorkspacePanel({ job }: { job: Job }) {
               <div className="grid gap-2 sm:grid-cols-2">
                 {state !== "free" && (
                   <FieldButton variant="success" className="text-base" disabled={busy} onClick={() => void save("free")}>
-                    <CheckCircle2 className="size-5" /> {busy ? "Saving…" : "Free: confirmed by phone"}
+                    <CheckCircle2 className="size-5" /> {busy ? "Saving…" : "Available: confirmed by phone"}
                   </FieldButton>
                 )}
                 {state !== "not-free" && (
                   <FieldButton variant="tile" className="min-h-tap flex-row text-base" onClick={() => setReportingNotFree(true)}>
-                    <XCircle className="size-5" /> Not free
+                    <XCircle className="size-5" /> Not available
                   </FieldButton>
                 )}
               </div>
