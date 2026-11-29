@@ -1,5 +1,5 @@
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { technicianName, type Job } from "@/data/jobs";
+import { crewNames, type Job } from "@/data/jobs";
 import {
   addMonths,
   findOverlaps,
@@ -226,7 +226,7 @@ export function MonthCalendar({
                   {dayJobs.slice(0, 3).map((job) => (
                     <span
                       key={job.id}
-                      title={supervisor ? `${job.project} · ${technicianName(job.technicianId)}` : job.project}
+                      title={supervisor ? `${job.project} · ${crewNames(job)}` : job.project}
                       className={cn(
                         "block truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-tight",
                         CHIP[statusOf(job)],

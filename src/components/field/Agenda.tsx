@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, MapPin, User } from "lucide-react";
-import { jobCode, technicianName, type Job } from "@/data/jobs";
+import { crewNames, jobCode, type Job } from "@/data/jobs";
 import {
   addDays,
   findOverlaps,
@@ -207,7 +207,7 @@ export function AgendaEntry({
         {supervisor && (
           <p className="flex items-center gap-1.5 text-sm font-semibold">
             <User className="size-4 shrink-0" />
-            {technicianName(job.technicianId)}
+            {crewNames(job)}
           </p>
         )}
         {clashes.length > 0 && (

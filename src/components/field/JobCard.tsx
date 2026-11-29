@@ -67,7 +67,7 @@ export function JobCard({
   status: DisplayStatus;
   reportStatus?: ReportStatus | undefined;
   /** Used for the "latest activity" line, so report events count too. */
-  report?: JobReport | undefined;
+  report?: JobReport | JobReport[] | undefined;
   detailPath?: "/job/$jobId" | "/supervisor/job/$jobId";
 }) {
   const updated = status === "updated";

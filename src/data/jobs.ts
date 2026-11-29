@@ -110,7 +110,12 @@ export type JobNumber = { year: number; sequence: number };
 export type Job = {
   id: string;
   number?: JobNumber | undefined; // missing until the job-number migration is applied
-  technicianId: string;
+  technicianId: string; // the first of technicianIds (kept for older data)
+  /** Everyone on the job, all equal. Just [technicianId] before the crew migration. */
+  technicianIds: string[];
+  /** Who marked the whole job done, and when (each technician first finishes their own part). */
+  completedBy?: string | undefined;
+  completedAt?: string | undefined;
   project: string;
   customer: string;
   address: string;
@@ -208,11 +213,29 @@ export function technicianName(id: string): string {
   return technicians.find((t) => t.id === id)?.name ?? id;
 }
 
+/** Is this technician on the job? */
+export function isAssigned(job: Pick<Job, "technicianIds">, technicianId: string): boolean {
+  return job.technicianIds.includes(technicianId);
+}
+
+/** "Technician A" or "Technician A, Technician B". */
+export function crewNames(job: Pick<Job, "technicianIds">): string {
+  return job.technicianIds.map(technicianName).join(", ");
+}
+
+/** Short form for tight spaces: "Technician A" or "Technician A +1". */
+export function crewShort(job: Pick<Job, "technicianIds">): string {
+  const [lead, ...others] = job.technicianIds;
+  const name = lead ? technicianName(lead) : "";
+  return others.length ? `${name} +${others.length}` : name;
+}
+
 export const jobs: Job[] = [
   {
     id: "J-2481",
     number: { year: 2026, sequence: 1 },
     technicianId: "tech-a",
+    technicianIds: ["tech-a"],
     project: "Boiler room renovation",
     customer: "Van Dijk Facilities",
     address: "Industrieweg 14, Utrecht",
@@ -259,6 +282,7 @@ export const jobs: Job[] = [
     id: "J-2482",
     number: { year: 2026, sequence: 2 },
     technicianId: "tech-a",
+    technicianIds: ["tech-a"],
     project: "Heat pump installation",
     customer: "Bakker & Zn",
     address: "Kanaalstraat 88, Amersfoort",
@@ -293,6 +317,7 @@ export const jobs: Job[] = [
     id: "J-2490",
     number: { year: 2026, sequence: 3 },
     technicianId: "tech-b",
+    technicianIds: ["tech-b"],
     project: "Switchboard upgrade",
     customer: "De Groot Logistics",
     address: "Havenkade 3, Rotterdam",
@@ -326,6 +351,7 @@ export const jobs: Job[] = [
     id: "J-2491",
     number: { year: 2026, sequence: 4 },
     technicianId: "tech-b",
+    technicianIds: ["tech-b"],
     project: "Ventilation maintenance",
     customer: "Stadion Park Offices",
     address: "Olympisch Stadion 21, Amsterdam",

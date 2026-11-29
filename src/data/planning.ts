@@ -129,7 +129,7 @@ export function findOverlaps(jobs: Job[]): Map<string, Job[]> {
     const clashes = planned.filter(
       (other) =>
         other.id !== job.id &&
-        other.technicianId === job.technicianId &&
+        other.technicianIds.some((id) => job.technicianIds.includes(id)) &&
         other.schedule!.start < job.schedule!.end &&
         job.schedule!.start < other.schedule!.end,
     );

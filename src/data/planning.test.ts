@@ -19,6 +19,7 @@ const planned = (id: string, technicianId: string, date: string, start: string, 
   ...jobs[0]!,
   id,
   technicianId,
+  technicianIds: [technicianId],
   schedule: { start: at(date, start), end: at(date, end) },
 });
 
@@ -86,6 +87,16 @@ describe("planning helpers", () => {
     expect(overlaps.has("c")).toBe(false);
     expect(overlaps.has("d")).toBe(false);
     expect(overlaps.has("e")).toBe(false);
+  });
+
+  it("flags a double booking for anyone on a team job", () => {
+    const team = { ...planned("team", "tech-a", "2026-11-18", "08:00", "12:00"), technicianIds: ["tech-a", "tech-b"] };
+    const bAlone = planned("b-alone", "tech-b", "2026-11-18", "10:00", "11:00");
+    const later = planned("later", "tech-b", "2026-11-18", "13:00", "14:00");
+    const overlaps = findOverlaps([team, bAlone, later]);
+    expect(overlaps.get("team")?.map((j) => j.id)).toEqual(["b-alone"]);
+    expect(overlaps.get("b-alone")?.map((j) => j.id)).toEqual(["team"]);
+    expect(overlaps.has("later")).toBe(false);
   });
 });
 

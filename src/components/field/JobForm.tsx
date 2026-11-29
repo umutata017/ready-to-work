@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Save } from "lucide-react";
-import { JOB_TYPES, WORKSPACE_STATE_LABELS, technicians, type WorkspaceState } from "@/data/jobs";
+import { Save, X } from "lucide-react";
+import { JOB_TYPES, WORKSPACE_STATE_LABELS, technicianName, technicians, type WorkspaceState } from "@/data/jobs";
 import type { NewJobInput } from "@/data/store";
+import { cn } from "@/lib/utils";
 import { FieldButton } from "./FieldButton";
 import { FieldLabel, FieldSelect, TextInput, Toggle, fieldControlClass } from "./inputs";
 import { ItemListEditor, TaskListEditor } from "./JobFormParts";
@@ -12,7 +13,7 @@ export const emptyJobInput: NewJobInput = {
   address: "",
   schedule: { date: "", start: "08:00", end: "12:00" },
   jobType: "Heating",
-  technicianId: "tech-a",
+  technicianIds: ["tech-a"],
   tasks: [""],
   items: [],
   workspace: "unconfirmed",
@@ -123,19 +124,52 @@ export function JobForm({
             ))}
           </FieldSelect>
         </label>
-        <label>
-          <FieldLabel>Assigned technician</FieldLabel>
-          <FieldSelect
-            value={draft.technicianId}
-            onChange={(e) => setDraft({ ...draft, technicianId: e.target.value })}
-          >
-            {technicians.map((tech) => (
-              <option key={tech.id} value={tech.id}>
-                {tech.name}
-              </option>
+        <fieldset className="min-w-0">
+          <legend className="contents">
+            <FieldLabel>Assigned technicians</FieldLabel>
+          </legend>
+          <ul className="grid gap-2">
+            {draft.technicianIds.map((id) => (
+              <li
+                key={id}
+                className="flex min-h-tap items-center gap-3 rounded-xl border border-input bg-card pl-4 pr-1"
+              >
+                <span className="flex-1 font-semibold">{technicianName(id)}</span>
+                {/* At least one technician stays on the job. */}
+                {draft.technicianIds.length > 1 && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${technicianName(id)}`}
+                    onClick={() => setDraft({ ...draft, technicianIds: draft.technicianIds.filter((other) => other !== id) })}
+                    className="grid size-10 place-items-center rounded-lg text-muted-foreground transition hover:bg-cancel-surface hover:text-cancel-foreground"
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                )}
+              </li>
             ))}
-          </FieldSelect>
-        </label>
+          </ul>
+          {technicians.some((tech) => !draft.technicianIds.includes(tech.id)) && (
+            <FieldSelect
+              className="mt-2"
+              aria-label="Add a technician"
+              value=""
+              onChange={(e) => {
+                const id = e.target.value;
+                if (id) setDraft({ ...draft, technicianIds: [...draft.technicianIds, id] });
+              }}
+            >
+              <option value="">+ Add a technician…</option>
+              {technicians
+                .filter((tech) => !draft.technicianIds.includes(tech.id))
+                .map((tech) => (
+                  <option key={tech.id} value={tech.id}>
+                    {tech.name}
+                  </option>
+                ))}
+            </FieldSelect>
+          )}
+        </fieldset>
       </div>
       <TaskListEditor tasks={draft.tasks} onChange={(tasks) => setDraft({ ...draft, tasks })} />
       <ItemListEditor items={draft.items} onChange={(items) => setDraft({ ...draft, items })} />

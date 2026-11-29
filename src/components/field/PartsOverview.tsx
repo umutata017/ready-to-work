@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowDown, ChevronRight, PackageCheck, PackageOpen, Truck } from "lucide-react";
 import { useEffect, useState } from "react";
-import { jobCode, newDeliveries, technicianName, type Job, type PartOrder } from "@/data/jobs";
+import { crewShort, jobCode, newDeliveries, type Job, type PartOrder } from "@/data/jobs";
 import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 import { PartOrderCard } from "./PartsPanel";
@@ -165,7 +165,7 @@ function Group({
                 <span className="font-mono tracking-wider">{jobCode(job)}</span>
                 <span className="min-w-0 truncate">· {job.project}</span>
                 {role === "supervisor" && (
-                  <span className="hidden shrink-0 sm:inline">· {technicianName(job.technicianId)}</span>
+                  <span className="hidden shrink-0 sm:inline">· {crewShort(job)}</span>
                 )}
                 {newIds?.has(order.id) && (
                   <span className="shrink-0 rounded-full bg-success px-2 py-0.5 text-xs font-bold text-success-foreground">

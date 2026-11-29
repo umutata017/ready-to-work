@@ -111,3 +111,15 @@ describe("Supabase job data helpers", () => {
     expect(openEntries(jobs[1]!)).toHaveLength(0);
   });
 });
+
+describe("job crew", () => {
+  it("knows who is on a job and names them", async () => {
+    const { crewNames, crewShort, isAssigned } = await import("./jobs");
+    const team = { technicianIds: ["tech-a", "tech-b"] };
+    expect(isAssigned(team, "tech-b")).toBe(true);
+    expect(isAssigned({ technicianIds: ["tech-a"] }, "tech-b")).toBe(false);
+    expect(crewNames(team)).toBe("Technician A, Technician B");
+    expect(crewShort(team)).toBe("Technician A +1");
+    expect(crewShort({ technicianIds: ["tech-b"] })).toBe("Technician B");
+  });
+});

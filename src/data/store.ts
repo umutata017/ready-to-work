@@ -16,6 +16,7 @@ import {
   type DocumentType,
   type UpdateEntry,
   type WorkspaceState,
+  isAssigned,
   workspaceState,
 } from "./jobs";
 
@@ -106,6 +107,9 @@ export function filterTechnicianJobs(
 type JobRow = {
   id: string;
   technician_id: string;
+  technician_ids?: string[] | null; // missing until the crew migration is applied
+  completed_by?: string | null;
+  completed_at?: string | null;
   project: string;
   customer: string;
   address: string;
@@ -348,6 +352,9 @@ function mapJob(
     id: job.id,
     number: job.job_year && job.job_seq ? { year: job.job_year, sequence: job.job_seq } : undefined,
     technicianId: job.technician_id,
+    technicianIds: job.technician_ids?.length ? job.technician_ids : [job.technician_id],
+    completedBy: job.completed_by ?? undefined,
+    completedAt: job.completed_at ? new Date(job.completed_at).toISOString() : undefined,
     project: job.project,
     customer: job.customer,
     address: job.address,
@@ -540,8 +547,19 @@ export async function getReports(): Promise<JobReport[]> {
   );
 }
 
-export async function getReportForJob(jobId: string): Promise<JobReport | undefined> {
-  return (await getReports()).find((report) => report.jobId === jobId);
+/** A technician's own report on a job (each technician on a team writes their own). */
+export async function getReportForJob(jobId: string, technicianId: string): Promise<JobReport | undefined> {
+  return (await getReports()).find((report) => report.jobId === jobId && report.technicianId === technicianId);
+}
+
+/**
+ * The reports of a whole team as one status, for cards and the progress bar:
+ * something to review first, then drafts, then reviewed when all are reviewed.
+ */
+export function teamReportStatus(reports: JobReport[]): ReportStatus | undefined {
+  if (reports.some((report) => report.status === "submitted")) return "submitted";
+  if (reports.some((report) => report.status === "draft")) return "draft";
+  return reports.length ? "reviewed" : undefined;
 }
 
 function reportRows(input: ReportDraftInput, reportId: string) {
@@ -562,29 +580,30 @@ function reportRows(input: ReportDraftInput, reportId: string) {
 }
 
 export async function saveReportDraft(input: ReportDraftInput): Promise<JobReport> {
-  const existing = await getReportForJob(input.jobId);
+  const existing = await getReportForJob(input.jobId, input.technicianId);
   if (existing && existing.status !== "draft") {
     throw new Error("This report has already been submitted and is read-only.");
   }
-  const { data: reportRow, error: reportError } = await supabase
-    .from("reports")
-    .upsert(
-      {
-        id: existing?.id,
-        job_id: input.jobId,
-        technician_id: input.technicianId,
-        notes: input.notes,
-        nothing_to_report: input.nothingToReport,
-        follow_up_needed: input.followUpNeeded,
-        follow_up_text: input.followUpText?.trim() || null,
-        started_at: input.startedAt || null,
-        ended_at: input.endedAt || null,
-        status: "draft",
-      },
-      { onConflict: "job_id" },
-    )
-    .select("*")
-    .single();
+  const fields = {
+    job_id: input.jobId,
+    technician_id: input.technicianId,
+    notes: input.notes,
+    nothing_to_report: input.nothingToReport,
+    follow_up_needed: input.followUpNeeded,
+    follow_up_text: input.followUpText?.trim() || null,
+    started_at: input.startedAt || null,
+    ended_at: input.endedAt || null,
+    status: "draft",
+  };
+  // Update this technician's own report, or start one.
+  const { data: reportRow, error: reportError } = existing
+    ? await supabase.from("reports").update(fields).eq("id", existing.id).select("*").single()
+    : await supabase.from("reports").insert(fields).select("*").single();
+  if (reportError && (reportError as { code?: string }).code === UNIQUE_VIOLATION) {
+    throw new Error(
+      "A teammate already started the report for this job. Run the job-crew migration so everyone can write their own.",
+    );
+  }
   throwIfError(reportError);
   if (!reportRow) throw new Error("The report draft was not returned by Supabase.");
   const rows = reportRows(input, (reportRow as ReportRow).id);
@@ -592,12 +611,28 @@ export async function saveReportDraft(input: ReportDraftInput): Promise<JobRepor
   throwIfError((await supabase.from("report_materials").delete().eq("report_id", (reportRow as ReportRow).id)).error);
   if (rows.problems.length) throwIfError((await supabase.from("report_problems").insert(rows.problems)).error);
   if (rows.materials.length) throwIfError((await supabase.from("report_materials").insert(rows.materials)).error);
-  const saved = await getReportForJob(input.jobId);
+  const saved = await getReportForJob(input.jobId, input.technicianId);
   if (!saved) throw new Error("The report draft was saved but could not be loaded.");
   return saved;
 }
 
-export async function submitReport(input: ReportDraftInput): Promise<JobReport> {
+/** Marks the whole job done (by the technician who finishes last). */
+export async function completeJob(jobId: string, technicianId: string, at = new Date().toISOString()): Promise<void> {
+  let { error } = await supabase
+    .from("jobs")
+    .update({ status: "done", completed_by: technicianId, completed_at: at })
+    .eq("id", jobId);
+  if (isMissingColumn(error, "completed_by") || isMissingColumn(error, "completed_at")) {
+    ({ error } = await supabase.from("jobs").update({ status: "done" }).eq("id", jobId));
+  }
+  throwIfError(error);
+}
+
+/**
+ * Submits the technician's own report: their part is done. With `completeJob` the whole job is
+ * marked done as well (the last technician to finish does this).
+ */
+export async function submitReport(input: ReportDraftInput, completeWholeJob = true): Promise<JobReport> {
   if (!reportSubmissionReady(input)) {
     throw new Error("Add a report note or select Nothing to report before submitting.");
   }
@@ -608,12 +643,8 @@ export async function submitReport(input: ReportDraftInput): Promise<JobReport> 
     .update({ status: "submitted", submitted_at: submittedAt })
     .eq("id", draft.id);
   throwIfError(reportError);
-  const { error: jobError } = await supabase
-    .from("jobs")
-    .update({ status: "done" })
-    .eq("id", input.jobId);
-  throwIfError(jobError);
-  const submitted = await getReportForJob(input.jobId);
+  if (completeWholeJob) await completeJob(input.jobId, input.technicianId, submittedAt);
+  const submitted = await getReportForJob(input.jobId, input.technicianId);
   if (!submitted) throw new Error("The report was submitted but could not be loaded.");
   return submitted;
 }
@@ -812,7 +843,8 @@ export type NewJobInput = {
   address: string;
   schedule: ScheduleDraft;
   jobType: string;
-  technicianId: string;
+  /** Everyone on the job, lead first. At least one. */
+  technicianIds: string[];
   tasks: string[];
   items: { label: string; kind: ItemKind }[];
   /** "free" when the supervisor already confirmed it (e.g. by phone); new jobs start "unconfirmed". */
@@ -890,8 +922,10 @@ export async function createJob(input: NewJobInput, at = new Date().toISOString(
   const schedule = scheduleFromDraft(input.schedule);
   // The database hands out the internal id (J-2492…) and the readable job
   // number (J26-0005…), so two devices can never create the same one.
+  const crew = [...new Set(input.technicianIds)];
+  if (crew.length === 0) throw new Error("Choose at least one technician.");
   const base = {
-    technician_id: input.technicianId,
+    technician_id: crew[0],
     project: input.project,
     customer: input.customer,
     address: input.address,
@@ -908,7 +942,15 @@ export async function createJob(input: NewJobInput, at = new Date().toISOString(
     site_contact_name: input.siteContactName.trim() || null,
     site_contact_phone: input.siteContactPhone.trim() || null,
   };
-  let inserted = await supabase.from("jobs").insert({ ...base, ...confirmation }).select("id").single();
+  let inserted = await supabase
+    .from("jobs")
+    .insert({ ...base, ...confirmation, technician_ids: crew })
+    .select("id")
+    .single();
+  if (isMissingColumn(inserted.error, "technician_ids")) {
+    // Before the crew migration: only the lead is stored.
+    inserted = await supabase.from("jobs").insert({ ...base, ...confirmation }).select("id").single();
+  }
   if (isMissingColumn(inserted.error, "workspace_state") || isMissingColumn(inserted.error, "site_contact_name")) {
     // Before the workspace-confirmation migration: only the old yes/no.
     inserted = await supabase
@@ -1150,17 +1192,26 @@ async function replaceItems(
     );
 }
 
+/** Change who is on the job (lead first). Recorded in the history like other changes. */
 export async function reassignJob(
   id: string,
-  technicianId: string,
+  technicianIds: string[],
   opts: { message?: string; notify: boolean },
   at = new Date().toISOString(),
 ): Promise<void> {
+  const crew = [...new Set(technicianIds)];
+  if (crew.length === 0) throw new Error("Choose at least one technician.");
   const job = (await getJobs()).find((candidate) => candidate.id === id);
-  if (!job || job.technicianId === technicianId) return;
-  throwIfError(
-    (await supabase.from("jobs").update({ technician_id: technicianId }).eq("id", id)).error,
-  );
+  if (!job || job.technicianIds.join(",") === crew.join(",")) return;
+  let { error } = await supabase.from("jobs").update({ technician_ids: crew, technician_id: crew[0] }).eq("id", id);
+  if (isMissingColumn(error, "technician_ids")) {
+    if (crew.length > 1) {
+      throw new Error("Several technicians per job are not set up in the database yet. Run the job-crew migration.");
+    }
+    ({ error } = await supabase.from("jobs").update({ technician_id: crew[0] }).eq("id", id));
+  }
+  throwIfError(error);
+  const names = (ids: string[]) => ids.map(technicianName).join(", ");
   throwIfError(
     (
       await insertUpdates({
@@ -1168,9 +1219,9 @@ export async function reassignJob(
         job_id: id,
         kind: "reassigned",
         actor: "supervisor",
-        field: "Assigned technician",
-        old_value: technicianName(job.technicianId),
-        new_value: technicianName(technicianId),
+        field: crew.length > 1 || job.technicianIds.length > 1 ? "Assigned technicians" : "Assigned technician",
+        old_value: names(job.technicianIds),
+        new_value: names(crew),
         message: opts.message?.trim() || null,
         notify: opts.notify,
         created_at: at,
@@ -1271,7 +1322,7 @@ export async function setWorkspace(
     (await supabase.from("jobs").update(workspaceColumns(state, by, at, note)).eq("id", jobId)).error,
   );
   if (oldState === state && !note?.trim()) return;
-  const byTechnician = by === job.technicianId;
+  const byTechnician = isAssigned(job, by);
   throwIfError(
     (
       await insertUpdates({
@@ -1641,8 +1692,7 @@ async function replaceDocuments(jobId: string, newId: string, document: Document
     .eq("job_id", jobId)
     .select("name, title");
   throwIfError(error);
-  const { data } = await supabase.from("jobs").select("technician_id").eq("id", jobId).maybeSingle();
-  const technicianId = (data as { technician_id: string } | null)?.technician_id;
+  const crew = await jobCrew(jobId);
   const oldNames = ((older ?? []) as { name: string; title: string | null }[]).map((doc) => doc.title || doc.name);
   throwIfError(
     (
@@ -1655,11 +1705,19 @@ async function replaceDocuments(jobId: string, newId: string, document: Document
         old_value: oldNames.join(", "),
         new_value: document.title.trim(),
         message: document.changeNote?.trim() || null,
-        notify: uploadedBy !== technicianId,
+        notify: !crew.includes(uploadedBy),
         created_at: at,
       })
     ).error,
   );
+}
+
+/** Everyone on a job, read fresh (also before the crew migration). */
+async function jobCrew(jobId: string): Promise<string[]> {
+  const { data } = await supabase.from("jobs").select("*").eq("id", jobId).maybeSingle();
+  const row = data as Pick<JobRow, "technician_id" | "technician_ids"> | null;
+  if (!row) return [];
+  return row.technician_ids?.length ? row.technician_ids : [row.technician_id];
 }
 
 /** The technician confirms having the new version of a document (or takes it back with null). */

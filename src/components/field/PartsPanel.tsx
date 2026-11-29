@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckCircle2, Package, PackageCheck, Plus, Truck, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, Package, PackageCheck, Plus, Truck, X } from "lucide-react";
 import {
   PART_ORDER_STATUS_LABELS,
   partOrderCode,
@@ -98,6 +98,18 @@ export function PartOrderCard({
   const { setPartOrderStatus } = useTechnician();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  // Every step the order went through, oldest first. Only the latest is shown until opened.
+  const steps: { key: string; text: string; className?: string }[] = [
+    { key: "requested", text: `Requested by ${requesterName(order.requestedBy)} · ${formatTime(order.createdAt)}` },
+    ...(order.orderedAt ? [{ key: "ordered", text: `Ordered · ${formatTime(order.orderedAt)}` }] : []),
+    ...(order.deliveredAt
+      ? [{ key: "delivered", text: `Delivered · ${formatTime(order.deliveredAt)}`, className: "text-success" }]
+      : []),
+    ...(order.cancelledAt ? [{ key: "cancelled", text: `Cancelled · ${formatTime(order.cancelledAt)}` }] : []),
+  ];
+  const latest = steps[steps.length - 1]!;
+  const earlier = steps.slice(0, -1);
 
   async function move(status: PartOrderStatus) {
     setSaving(true);
@@ -145,14 +157,24 @@ export function PartOrderCard({
         </span>
       </div>
       {order.note && <p className="mt-1 font-medium text-muted-foreground">“{order.note}”</p>}
-      <ul className="mt-2 space-y-0.5 text-sm font-medium text-muted-foreground">
-        <li>
-          Requested by {requesterName(order.requestedBy)} · {formatTime(order.createdAt)}
-        </li>
-        {order.orderedAt && <li>Ordered · {formatTime(order.orderedAt)}</li>}
-        {order.deliveredAt && <li className="text-success">Delivered · {formatTime(order.deliveredAt)}</li>}
-        {order.cancelledAt && <li>Cancelled · {formatTime(order.cancelledAt)}</li>}
-      </ul>
+      <div className="mt-2 flex items-end justify-between gap-2 text-sm font-medium text-muted-foreground">
+        <ul id={`part-steps-${order.id}`} className="min-w-0 space-y-0.5">
+          {showHistory && earlier.map((step) => <li key={step.key}>{step.text}</li>)}
+          <li className={latest.className}>{latest.text}</li>
+        </ul>
+        {earlier.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowHistory((open) => !open)}
+            aria-expanded={showHistory}
+            aria-controls={`part-steps-${order.id}`}
+            aria-label={showHistory ? "Hide earlier steps" : "Show earlier steps"}
+            className="-mb-2 -mr-2 grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/30"
+          >
+            <ChevronDown className={cn("size-5 transition-transform", showHistory && "rotate-180")} aria-hidden />
+          </button>
+        )}
+      </div>
 
       {!done && !job.cancellation && (
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -187,7 +209,7 @@ export function PartOrderCard({
           {!supervisor && order.status === "ordered" && (
             <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground sm:col-span-2">
               <Truck className="size-4 shrink-0" />
-              On its way. The supervisor marks it delivered.
+              On its way.
             </p>
           )}
         </div>

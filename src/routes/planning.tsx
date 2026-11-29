@@ -3,6 +3,7 @@ import { AppShell } from "@/components/field/AppShell";
 import { useTechnicianNav } from "@/components/field/AppNav";
 import { Schedule } from "@/components/field/Schedule";
 import { displayStatus } from "@/data/store";
+import { isAssigned } from "@/data/jobs";
 import { useTechnician } from "@/state/technician";
 
 export const Route = createFileRoute("/planning")({
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/planning")({
 function TechnicianPlanning() {
   const { technicianId, jobs, openUpdate } = useTechnician();
   const nav = useTechnicianNav();
-  const myJobs = jobs.filter((job) => job.technicianId === technicianId);
+  const myJobs = jobs.filter((job) => isAssigned(job, technicianId));
 
   return (
     <AppShell

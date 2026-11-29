@@ -60,7 +60,8 @@ export function ActivityFeed({
   bare = false,
 }: {
   job: Job;
-  report?: JobReport | undefined;
+  /** One report, or every report of a team job. */
+  report?: JobReport | JobReport[] | undefined;
   limit?: number;
   title?: string;
   footer?: ReactNode;

@@ -27,6 +27,10 @@ export function nextStep(
     return { kind: "ready-check", label: "Start ready check", hint: "Check equipment and workspace first" };
   }
   if (job.status === "ready") {
+    if (options.reportStatus === "submitted" || options.reportStatus === "reviewed") {
+      // On a team job: this technician's part is done, the job closes when the last one finishes.
+      return { kind: "view-report", label: "View report", hint: "Your part is done" };
+    }
     if (job.startedAt === null) {
       return { kind: "start-work", label: "Start work", hint: "Ready check passed · records your start time" };
     }

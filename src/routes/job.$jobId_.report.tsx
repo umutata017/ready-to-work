@@ -5,7 +5,7 @@ import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { FieldButton } from "@/components/field/FieldButton";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
 import { FieldLabel, TextArea, TextInput, fieldControlClass } from "@/components/field/inputs";
-import { jobCode, REPORT_PROBLEM_TAGS, technicianName, type Job } from "@/data/jobs";
+import { crewNames, isAssigned, jobCode, REPORT_PROBLEM_TAGS, technicianName, type Job } from "@/data/jobs";
 import { formatClock } from "@/data/planning";
 import { reportSubmissionReady, type JobReport, type ReportDraftInput } from "@/data/store";
 import {
@@ -29,10 +29,11 @@ function currentTime(): string {
   return new Date().toTimeString().slice(0, 5);
 }
 
-function draftForJob(job: Job, report?: JobReport): ReportDraftInput {
+/** One report per job; whoever on the team starts it is stored as its writer. */
+function draftForJob(job: Job, report: JobReport | undefined, me: string): ReportDraftInput {
   return {
     jobId: job.id,
-    technicianId: job.technicianId,
+    technicianId: report?.technicianId ?? me,
     notes: report?.notes ?? "",
     nothingToReport: report?.nothingToReport ?? false,
     problems: report?.problems ?? [],
@@ -72,12 +73,24 @@ function ReportScreen() {
     hydrated,
     getJob,
     getReport,
+    jobReports,
     saveReportDraft,
     submitReport,
     deleteReportPhoto,
   } = useTechnician();
   const job = getJob(jobId);
   const report = getReport(jobId);
+  // Team job: teammates who have not handed in their report yet.
+  const teammates = (job?.technicianIds ?? []).filter((id) => id !== technicianId);
+  const finished = new Set(
+    jobReports(jobId)
+      .filter((r) => r.status === "submitted" || r.status === "reviewed")
+      .map((r) => r.technicianId),
+  );
+  const stillWorking = teammates.filter((id) => !finished.has(id));
+  // Ticked by default for the last one to finish (and on a one-person job).
+  const [completeWholeJob, setCompleteWholeJob] = useState<boolean | null>(null);
+  const completesJob = completeWholeJob ?? stillWorking.length === 0;
   const [form, setForm] = useState<ReportDraftInput | null>(null);
   const [extraMaterial, setExtraMaterial] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -87,13 +100,15 @@ function ReportScreen() {
   const [photoError, setPhotoError] = useState<string | null>(null);
   const saveVersion = useRef(0);
   const autosaveTimer = useRef<number | undefined>(undefined);
+  // Only save once the technician changed something: opening the screen must not start a report.
+  const edited = useRef(false);
 
   useEffect(() => {
-    if (job && form === null && hydrated) setForm(draftForJob(job, report));
+    if (job && form === null && hydrated) setForm(draftForJob(job, report, technicianId));
   }, [form, hydrated, job, report]);
 
   const readOnly = submittedReport !== undefined || report?.status === "submitted" || report?.status === "reviewed";
-  const canEdit = job?.technicianId === technicianId && !job?.cancellation;
+  const canEdit = Boolean(job && isAssigned(job, technicianId)) && !job?.cancellation;
   const canSubmit = Boolean(form && reportSubmissionReady(form));
   const reportStatus = submittedReport?.status ?? report?.status;
   const photos = submittedReport?.photos ?? report?.photos ?? [];
@@ -113,7 +128,7 @@ function ReportScreen() {
   }
 
   useEffect(() => {
-    if (!form || readOnly || !canEdit) return;
+    if (!form || readOnly || !canEdit || !edited.current) return;
     autosaveTimer.current = window.setTimeout(() => void saveDraft(form), 900);
     return () => {
       if (autosaveTimer.current !== undefined) window.clearTimeout(autosaveTimer.current);
@@ -143,7 +158,7 @@ function ReportScreen() {
     saveVersion.current += 1;
     setSaveState("saving");
     try {
-      const submitted = await submitReport(form);
+      const submitted = await submitReport(form, completesJob);
       setSubmittedReport(submitted);
       setSaveState("saved");
     } catch {
@@ -152,6 +167,7 @@ function ReportScreen() {
   }
 
   function updateForm(update: (current: ReportDraftInput) => ReportDraftInput) {
+    edited.current = true;
     setForm((current) => (current ? update(current) : current));
     setSaveState("idle");
   }
@@ -199,12 +215,14 @@ function ReportScreen() {
       {submittedReport && (
         <section className="flex items-center gap-3 rounded-2xl border border-success bg-card p-4" aria-live="polite">
           <CheckCircle2 className="size-6 shrink-0 text-success" />
-          <p className="font-bold">Report submitted. This job is now marked done.</p>
+          <p className="font-bold">
+            {completesJob ? "Report submitted. The whole job is now marked done." : "Report submitted. Your part of the job is done."}
+          </p>
         </section>
       )}
       <section className="grid gap-3 rounded-3xl border border-border bg-card shadow-card p-5 sm:grid-cols-3">
         <Info label="Job" value={`${jobCode(job)} · ${job.project}`} />
-        <Info label="Technician" value={technicianName(job.technicianId)} />
+        <Info label={job.technicianIds.length > 1 ? "Technicians" : "Technician"} value={crewNames(job)} />
         <Info label="Date" value={dateLabel} />
       </section>
 
@@ -395,7 +413,9 @@ function ReportScreen() {
         <section className="space-y-3">
           {submitConfirm && (
             <div className="space-y-3 rounded-2xl border border-change-border bg-change-surface p-4">
-              <p className="font-bold">Submit this report and mark the job done?</p>
+              <p className="font-bold">
+                {completesJob ? "Submit your report and mark the whole job done?" : "Submit your report? Your part of the job is then done."}
+              </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <FieldButton variant="success" onClick={() => void confirmSubmit()}>
                   <Send className="size-5" /> Confirm submit
@@ -416,6 +436,26 @@ function ReportScreen() {
               {saveState === "error" && "Not saved, retry"}
             </span>
           </div>
+          {teammates.length > 0 && (
+            <label
+              className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${completesJob ? "border-success bg-card" : "border-border bg-card"}`}
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 size-6 shrink-0 accent-success"
+                checked={completesJob}
+                onChange={(e) => setCompleteWholeJob(e.target.checked)}
+              />
+              <span>
+                <span className="block font-bold">This completes the whole job</span>
+                <span className="block text-sm font-medium text-muted-foreground">
+                  {stillWorking.length === 0
+                    ? "Everyone else has finished their part. You are the last one."
+                    : `Still working: ${stillWorking.map(technicianName).join(", ")}. Only tick this when all work on the job is done.`}
+                </span>
+              </span>
+            </label>
+          )}
           <FieldButton disabled={!canSubmit || submitConfirm} onClick={() => setSubmitConfirm(true)}>
             <Send className="size-6" /> Submit report
           </FieldButton>

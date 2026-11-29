@@ -29,6 +29,7 @@ import {
   uploadReportPhoto as storeUploadReportPhoto,
   saveReportDraft as storeSaveReportDraft,
   submitReport as storeSubmitReport,
+  completeJob as storeCompleteJob,
   updateRequiredItem,
   setWorkspace as storeSetWorkspace,
   reassignJob as storeReassignJob,
@@ -59,7 +60,10 @@ type TechnicianContextValue = {
   jobs: Job[];
   reports: JobReport[];
   getJob: (id: string) => Job | undefined;
+  /** This device's technician's own report on the job. */
   getReport: (jobId: string) => JobReport | undefined;
+  /** Every report on the job, one per technician (for the supervisor and the team overview). */
+  jobReports: (jobId: string) => JobReport[];
   isUpdateSeen: (job: Job) => boolean;
   openUpdate: (job: Job) => UpdateEntry | undefined;
   markUpdateSeen: (jobId: string) => Promise<void>;
@@ -81,7 +85,7 @@ type TechnicianContextValue = {
   ) => Promise<void>;
   reassignJob: (
     id: string,
-    technicianId: string,
+    technicianIds: string[],
     opts: { message?: string; notify: boolean },
   ) => Promise<void>;
   cancelJob: (id: string, reason: CancelReason, note?: string) => Promise<void>;
@@ -104,7 +108,10 @@ type TechnicianContextValue = {
   confirmDocument: (fileId: string, confirmed: boolean) => Promise<void>;
   resetDemo: () => Promise<void>;
   saveReportDraft: (input: ReportDraftInput) => Promise<JobReport>;
-  submitReport: (input: ReportDraftInput) => Promise<JobReport>;
+  /** Submit my report (my part is done); `completeWholeJob` also marks the whole job done. */
+  submitReport: (input: ReportDraftInput, completeWholeJob: boolean) => Promise<JobReport>;
+  /** Mark the whole job done without a new report (my report is already in). */
+  completeJob: (jobId: string) => Promise<void>;
   markReportReviewed: (reportId: string) => Promise<void>;
   uploadReportPhoto: (reportId: string, file: File) => Promise<JobReport["photos"][number]>;
   deleteReportPhoto: (photoId: string) => Promise<void>;
@@ -326,7 +333,8 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
     jobs,
     reports,
     getJob: (id) => jobs.find((job) => job.id === id),
-    getReport: (jobId) => reports.find((report) => report.jobId === jobId),
+    getReport: (jobId) => reports.find((report) => report.jobId === jobId && report.technicianId === technicianId),
+    jobReports: (jobId) => reports.filter((report) => report.jobId === jobId),
     isUpdateSeen: (job) => openEntries(job).length === 0,
     openUpdate: (job) => latestOpenEntry(job),
     markUpdateSeen: (jobId) => runMutation(() => markJobUpdatesSeen(jobId, technicianId)),
@@ -347,8 +355,8 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       }
     },
     editJob: (id, changes, opts) => runMutation(() => storeEditJob(id, changes, opts)),
-    reassignJob: (id, technicianId, opts) =>
-      runMutation(() => storeReassignJob(id, technicianId, opts)),
+    reassignJob: (id, technicianIds, opts) =>
+      runMutation(() => storeReassignJob(id, technicianIds, opts)),
     cancelJob: (id, reason, note) => runMutation(() => storeCancelJob(id, reason, note)),
     // Order errors (empty part name, missing table) are shown in the form, not as a full-screen outage.
     orderPart: async (jobId, input) => {
@@ -392,11 +400,12 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       await loadReports();
     },
     saveReportDraft: (input) => runReportMutation(() => storeSaveReportDraft(input)),
-    submitReport: async (input) => {
-      const submitted = await runReportMutation(() => storeSubmitReport(input));
+    submitReport: async (input, completeWholeJob) => {
+      const submitted = await runReportMutation(() => storeSubmitReport(input, completeWholeJob));
       await loadJobs();
       return submitted;
     },
+    completeJob: (jobId) => runMutation(() => storeCompleteJob(jobId, technicianId)),
     markReportReviewed: (reportId) => runReportMutation(() => storeMarkReportReviewed(reportId)),
     uploadReportPhoto: (reportId, file) =>
       runReportMutation(() => storeUploadReportPhoto(reportId, file)),

@@ -4,7 +4,7 @@ import { AppShell } from "@/components/field/AppShell";
 import { FieldLabel, FieldSelect } from "@/components/field/inputs";
 import { useSupervisorNav } from "@/components/field/AppNav";
 import { Schedule } from "@/components/field/Schedule";
-import { technicians } from "@/data/jobs";
+import { isAssigned, technicians } from "@/data/jobs";
 import { displayStatus } from "@/data/store";
 import { useTechnician } from "@/state/technician";
 
@@ -22,7 +22,7 @@ function SupervisorPlanning() {
   const { jobs, openUpdate } = useTechnician();
   const [technician, setTechnician] = useState("all");
   const nav = useSupervisorNav();
-  const shown = jobs.filter((job) => technician === "all" || job.technicianId === technician);
+  const shown = jobs.filter((job) => technician === "all" || isAssigned(job, technician));
 
   return (
     <AppShell

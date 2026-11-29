@@ -10,7 +10,7 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import { newDeliveries, openPartOrders, technicianName } from "@/data/jobs";
+import { isAssigned, newDeliveries, openPartOrders, technicianName } from "@/data/jobs";
 import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 import { BrandMark } from "./BrandMark";
@@ -55,7 +55,7 @@ export function isSupervisorPath(pathname: string): boolean {
 /** Technician tabs: Today · Planning · Parts · Account, with counts of what needs attention. */
 export function useTechnicianNav(): NavItem[] {
   const { jobs, technicianId, openUpdate, seenDeliveries } = useTechnician();
-  const mine = jobs.filter((job) => job.technicianId === technicianId && !job.cancellation);
+  const mine = jobs.filter((job) => isAssigned(job, technicianId) && !job.cancellation);
   const unseenUpdates = mine.filter((job) => openUpdate(job)).length;
   const openOrders = mine.flatMap((job) => openPartOrders(job)).length;
   // Parts that arrived for open jobs and that the technician has not looked at yet.

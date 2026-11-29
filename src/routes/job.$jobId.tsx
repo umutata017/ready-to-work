@@ -31,6 +31,7 @@ import {
 import { PartsPanel } from "@/components/field/PartsPanel";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
 import { DontTravelNotice } from "@/components/field/WorkspacePanel";
+import { TeamPanel } from "@/components/field/TeamPanel";
 import { jobCode, openPartOrders, type Job } from "@/data/jobs";
 import { nextStep } from "@/data/progress";
 import { openEntries, type JobReport } from "@/data/store";
@@ -55,13 +56,15 @@ function JobDetail() {
   const { jobId } = Route.useParams();
   const { tab = "details" } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { getJob, getReport, hydrated } = useTechnician();
+  const { getJob, getReport, jobReports, hydrated } = useTechnician();
   const job = getJob(jobId);
   if (!job && !hydrated) return <AppShell title="Loading job…" />;
   if (!job) throw notFound();
 
   const open = job.cancellation ? [] : openEntries(job);
+  // My own report (team jobs: each technician writes one), and the whole team's.
   const report = getReport(job.id);
+  const reports = jobReports(job.id);
   const select = (next: JobTab) =>
     void navigate({ search: next === "details" ? {} : { tab: next }, replace: true });
 
@@ -81,7 +84,7 @@ function JobDetail() {
     >
       {job.cancellation && <CancelNotice cancellation={job.cancellation} />}
 
-      {tab === "details" && <DetailsTab job={job} report={report} onShowHistory={() => select("history")} />}
+      {tab === "details" && <DetailsTab job={job} report={report} reports={reports} onShowHistory={() => select("history")} />}
       {tab === "parts" && <PartsPanel job={job} role="technician" />}
       {tab === "files" && (
         <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
@@ -91,7 +94,7 @@ function JobDetail() {
       )}
       {(tab === "history" || tab === "report") && (
         <div className="max-w-3xl">
-          <ActivityFeed job={job} report={report} title="Job history" />
+          <ActivityFeed job={job} report={reports} title="Job history" />
         </div>
       )}
     </AppShell>
@@ -103,7 +106,18 @@ function JobDetail() {
  * in the order a technician reads it: info, progress, update, tasks, items, activity.
  * `contents` lets each column's children join the single phone column with their own `order`.
  */
-function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobReport | undefined; onShowHistory: () => void }) {
+function DetailsTab({
+  job,
+  report,
+  reports,
+  onShowHistory,
+}: {
+  job: Job;
+  report: JobReport | undefined;
+  reports: JobReport[];
+  onShowHistory: () => void;
+}) {
+  const { technicianId } = useTechnician();
   const open = job.cancellation ? [] : openEntries(job);
   const changed = new Set(open.map((entry) => entry.taskId));
   // An answer from the site already shows as the "Don't travel" notice at the top, so it is not repeated here.
@@ -127,6 +141,9 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
             </p>
           </section>
         )}
+        <div className="order-3 empty:hidden">
+          <TeamPanel job={job} reports={reports} me={technicianId} />
+        </div>
         <div className="order-4">
           <TaskList job={job} changed={changed} />
         </div>
@@ -143,7 +160,7 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
         <div className="order-6">
           <ActivityFeed
             job={job}
-            report={report}
+            report={reports}
             limit={4}
             title="Recent activity"
             footer={

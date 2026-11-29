@@ -56,7 +56,7 @@ function EditJob() {
         }}
         onSave={async (input, options) => {
           await editJob(jobId, input, options);
-          await reassignJob(jobId, input.technicianId, options);
+          await reassignJob(jobId, input.technicianIds, options);
           await navigate({ to: "/supervisor/job/$jobId", params: { jobId } });
         }}
       />

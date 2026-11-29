@@ -32,9 +32,10 @@ import { PartsPanel } from "@/components/field/PartsPanel";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
 import { RemoveJobPanel } from "@/components/field/RemoveJobPanel";
 import { ReadinessBadge, WorkspacePanel } from "@/components/field/WorkspacePanel";
+import { TeamPanel } from "@/components/field/TeamPanel";
 import { jobReadiness } from "@/data/readiness";
-import { jobCode, openPartOrders, technicianName, type Job } from "@/data/jobs";
-import { REPORT_STATUS_LABELS, displayStatus, formatTime, openEntries, type JobReport } from "@/data/store";
+import { crewNames, jobCode, openPartOrders, technicianName, type Job } from "@/data/jobs";
+import { REPORT_STATUS_LABELS, displayStatus, teamReportStatus, formatTime, openEntries, type JobReport } from "@/data/store";
 import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 
@@ -57,19 +58,22 @@ function SupervisorJob() {
   const { jobId } = Route.useParams();
   const { tab = "details" } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
-  const { getJob, getReport, hydrated } = useTechnician();
+  const { getJob, jobReports, hydrated } = useTechnician();
   const job = getJob(jobId);
   if (!job && !hydrated) return <AppShell title="Loading job…" wide />;
   if (!job) throw notFound();
 
-  const report = getReport(job.id);
+  // One report per technician; the action bar offers the first one waiting for review.
+  const reports = jobReports(job.id);
+  const report = reports.find((r) => r.status === "submitted") ?? reports[0];
+  const toReview = reports.filter((r) => r.status === "submitted").length;
   const select = (next: JobTab) =>
     void navigate({ search: next === "details" ? {} : { tab: next }, replace: true });
   const items: NavItem[] = [
     { key: "details", label: "Details", icon: LayoutList, active: tab === "details", onSelect: () => select("details") },
     { key: "parts", label: "Parts", icon: Package, active: tab === "parts", onSelect: () => select("parts"), badge: (job.parts ?? []).filter((order) => order.status === "requested").length, badgeTone: "attention" },
     { key: "files", label: "Files", icon: FolderOpen, active: tab === "files", onSelect: () => select("files"), badge: (job.files ?? []).length, badgeTone: "neutral" },
-    { key: "report", label: "Report", icon: ClipboardList, active: tab === "report", onSelect: () => select("report"), badge: report?.status === "submitted" ? 1 : 0, badgeTone: "attention" },
+    { key: "report", label: "Report", icon: ClipboardList, active: tab === "report", onSelect: () => select("report"), badge: toReview, badgeTone: "attention" },
     { key: "history", label: "History", icon: History, active: tab === "history", onSelect: () => select("history") },
   ];
 
@@ -81,7 +85,7 @@ function SupervisorJob() {
       action={<SupervisorAction job={job} report={report} />}
     >
       {job.cancellation && <CancelNotice cancellation={job.cancellation} />}
-      {tab === "details" && <DetailsTab job={job} report={report} onShowHistory={() => select("history")} />}
+      {tab === "details" && <DetailsTab job={job} reports={reports} onShowHistory={() => select("history")} />}
       {tab === "parts" && <PartsPanel job={job} role="supervisor" />}
       {tab === "files" && (
         <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
@@ -91,12 +95,16 @@ function SupervisorJob() {
       )}
       {tab === "report" && (
         <div className="max-w-3xl">
-          <ReportTab job={job} report={report} />
+          <div className="space-y-8">
+            {job.technicianIds.map((id) => (
+              <ReportTab key={id} job={job} technicianId={id} report={reports.find((r) => r.technicianId === id)} />
+            ))}
+          </div>
         </div>
       )}
       {tab === "history" && (
         <div className="max-w-3xl">
-          <ActivityFeed job={job} report={report} title="Job history" />
+          <ActivityFeed job={job} report={reports} title="Job history" />
         </div>
       )}
     </AppShell>
@@ -104,7 +112,8 @@ function SupervisorJob() {
 }
 
 /** Two columns on laptops: the job on the left, progress and activity on the right. */
-function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobReport | undefined; onShowHistory: () => void }) {
+function DetailsTab({ job, reports, onShowHistory }: { job: Job; reports: JobReport[]; onShowHistory: () => void }) {
+  const reportStatus = teamReportStatus(reports);
   const { openUpdate } = useTechnician();
   const updates = job.cancellation ? [] : openEntries(job);
   const changed = new Set(updates.map((entry) => entry.taskId));
@@ -119,10 +128,10 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
         <section aria-label="Assignment" className="order-2 rounded-2xl border border-border bg-card shadow-card">
           <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
             {[
-              ["Technician", technicianName(job.technicianId)],
+              [job.technicianIds.length > 1 ? "Technicians" : "Technician", crewNames(job)],
               ["Job type", job.jobType],
               ["Parts", openOrders ? `${openOrders} open` : "None open"],
-              ["Report", report ? REPORT_STATUS_LABELS[report.status] : "Not started"],
+              [job.technicianIds.length > 1 ? "Reports" : "Report", job.technicianIds.length > 1 ? `${reports.filter((r) => r.status !== "draft").length} of ${job.technicianIds.length} in` : reportStatus ? REPORT_STATUS_LABELS[reportStatus] : "Not started"],
             ].map(([label, value]) => (
               <div key={label} className="min-w-0 px-5 py-4">
                 <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -164,6 +173,9 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
             <UpdateChanges entries={updates} seen={false} />
           </section>
         )}
+        <div className="order-4 empty:hidden">
+          <TeamPanel job={job} reports={reports} />
+        </div>
         <div className="order-5">
           <TaskList job={job} changed={changed} />
         </div>
@@ -180,13 +192,13 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
       <div className="contents lg:sticky lg:top-6 lg:flex lg:flex-col lg:gap-6">
         {!job.cancellation && (
           <div className="order-3">
-            <JobProgress job={job} reportStatus={report?.status} linkSteps={false} />
+            <JobProgress job={job} reportStatus={job.technicianIds.length > 1 ? (job.status === "done" ? "submitted" : undefined) : reportStatus} linkSteps={false} />
           </div>
         )}
         <div className="order-7">
           <ActivityFeed
             job={job}
-            report={report}
+            report={reports}
             limit={5}
             title="Recent activity"
             footer={
@@ -205,7 +217,7 @@ function DetailsTab({ job, report, onShowHistory }: { job: Job; report: JobRepor
   );
 }
 
-function ReportTab({ job, report }: { job: Job; report: JobReport | undefined }) {
+function ReportTab({ job, technicianId, report }: { job: Job; technicianId: string; report: JobReport | undefined }) {
   return (
     <section className="space-y-3">
       <SectionTitle
@@ -226,11 +238,11 @@ function ReportTab({ job, report }: { job: Job; report: JobReport | undefined })
           </span>
         }
       >
-        Report · {jobCode(job)}
+        {job.technicianIds.length > 1 ? `Report · ${technicianName(technicianId)}` : `Report · ${jobCode(job)}`}
       </SectionTitle>
       {!report && (
         <p className="rounded-2xl border border-dashed border-border p-4 font-medium text-muted-foreground">
-          {technicianName(job.technicianId)} has not started the report yet.
+          No report started yet by {technicianName(technicianId)}.
         </p>
       )}
       {report && (

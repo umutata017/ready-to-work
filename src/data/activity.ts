@@ -72,7 +72,8 @@ function documentForEntry(job: Job, entry: Job["history"][number]): JobFile | un
   );
 }
 
-export function buildActivity(job: Job, report?: JobReport): ActivityItem[] {
+/** `reports`: one report, or all reports of a team job (one per technician). */
+export function buildActivity(job: Job, reports?: JobReport | JobReport[]): ActivityItem[] {
   const items: ActivityItem[] = [];
   // Files already shown through their history entry.
   const shownFiles = new Set<string>();
@@ -193,19 +194,27 @@ export function buildActivity(job: Job, report?: JobReport): ActivityItem[] {
     }
   }
 
-  if (report?.submittedAt) {
+  const teamReports = reports === undefined ? [] : Array.isArray(reports) ? reports : [reports];
+  for (const report of teamReports) {
+  if (report.submittedAt) {
     items.push({
       id: `${report.id}-submitted`,
       at: report.submittedAt,
-      title: "Report submitted",
+      title: teamReports.length > 1 || job.technicianIds.length > 1 ? "Part done, report submitted" : "Report submitted",
       detail: report.nothingToReport ? "Nothing to report" : report.followUpNeeded ? "Follow-up needed" : undefined,
       by: technicianName(report.technicianId),
       tone: "success",
       icon: "report",
     });
   }
-  if (report?.reviewedAt) {
-    items.push({ id: `${report.id}-reviewed`, at: report.reviewedAt, title: "Report reviewed", by: SUPERVISOR, tone: "success", icon: "reviewed" });
+  if (report.reviewedAt) {
+    items.push({ id: `${report.id}-reviewed`, at: report.reviewedAt, title: "Report reviewed", detail: teamReports.length > 1 ? technicianName(report.technicianId) : undefined, by: SUPERVISOR, tone: "success", icon: "reviewed" });
+  }
+  }
+
+  // On a team job the whole job is closed separately, by whoever finished last.
+  if (job.completedAt && job.completedBy) {
+    items.push({ id: `${job.id}-completed`, at: job.completedAt, title: "Whole job completed", by: technicianName(job.completedBy), tone: "success", icon: "ready" });
   }
 
   for (const order of job.parts ?? []) {

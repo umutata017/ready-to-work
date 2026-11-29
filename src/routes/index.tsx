@@ -19,7 +19,7 @@ import { FieldButton } from "@/components/field/FieldButton";
 import { FieldSelect, TextInput } from "@/components/field/inputs";
 import { JobCard } from "@/components/field/JobCard";
 import { UpdateBanner } from "@/components/field/UpdateBanner";
-import { JOB_TYPES, type Job } from "@/data/jobs";
+import { JOB_TYPES, isAssigned, type Job } from "@/data/jobs";
 import { formatLongDay, groupJobsForList, isSameDay } from "@/data/planning";
 import { displayStatus, filterTechnicianJobs, type DisplayStatus } from "@/data/store";
 import { useTechnician } from "@/state/technician";
@@ -39,7 +39,7 @@ export const Route = createFileRoute("/")({
 });
 
 function TodayScreen() {
-  const { technicianId, jobs, openUpdate, getReport, hydrated } = useTechnician();
+  const { technicianId, jobs, openUpdate, jobReports, hydrated } = useTechnician();
   const nav = useTechnicianNav();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<DisplayStatus | "all">("all");
@@ -47,7 +47,7 @@ function TodayScreen() {
   const [sort, setSort] = useState<"default" | "project">("default");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const now = new Date();
-  const myJobs = jobs.filter((j) => j.technicianId === technicianId);
+  const myJobs = jobs.filter((j) => isAssigned(j, technicianId));
   const updatedJob = myJobs.find((j) => !j.cancellation && openUpdate(j));
   const filteredJobs = filterTechnicianJobs(myJobs, (job) => Boolean(openUpdate(job)), {
     search,
@@ -73,7 +73,7 @@ function TodayScreen() {
       key={job.id}
       job={job}
       status={displayStatus(job, Boolean(openUpdate(job)))}
-      report={getReport(job.id)}
+      report={jobReports(job.id)}
     />
   );
 

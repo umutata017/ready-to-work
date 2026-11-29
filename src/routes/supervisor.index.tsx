@@ -17,9 +17,9 @@ import { JobCard } from "@/components/field/JobCard";
 import { useSupervisorNav } from "@/components/field/AppNav";
 import { ReadinessBoard } from "@/components/field/ReadinessBoard";
 import { SummaryTiles } from "@/components/field/SummaryTiles";
-import { technicians } from "@/data/jobs";
+import { isAssigned, technicians } from "@/data/jobs";
 import { formatLongDay, isSameDay } from "@/data/planning";
-import { displayStatus, matchesJobSearch } from "@/data/store";
+import { displayStatus, matchesJobSearch, teamReportStatus } from "@/data/store";
 import { useTechnician } from "@/state/technician";
 
 export const Route = createFileRoute("/supervisor/")({
@@ -43,7 +43,7 @@ export const Route = createFileRoute("/supervisor/")({
 });
 
 function SupervisorJobs() {
-  const { jobs, reports, openUpdate, getReport } = useTechnician();
+  const { jobs, reports, openUpdate, jobReports } = useTechnician();
   const nav = useSupervisorNav();
   const [search, setSearch] = useState("");
   const [technician, setTechnician] = useState("all");
@@ -54,7 +54,7 @@ function SupervisorJobs() {
   const filtered = jobs.filter(
     (job) =>
       matchesJobSearch(job, search) &&
-      (technician === "all" || job.technicianId === technician) &&
+      (technician === "all" || isAssigned(job, technician)) &&
       (status === "all" || displayStatus(job, Boolean(openUpdate(job))) === status),
   );
 
@@ -184,8 +184,8 @@ function SupervisorJobs() {
             key={job.id}
             job={job}
             status={displayStatus(job, Boolean(openUpdate(job)))}
-            reportStatus={getReport(job.id)?.status}
-            report={getReport(job.id)}
+            reportStatus={teamReportStatus(jobReports(job.id))}
+            report={jobReports(job.id)}
             detailPath="/supervisor/job/$jobId"
           />
         ))}

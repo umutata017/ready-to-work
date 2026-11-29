@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, MessageCircle, ShieldCheck } from "lucide-react";
-import { technicianName, type Job } from "@/data/jobs";
+import { crewNames, type Job } from "@/data/jobs";
 import { formatClock, relativeDayLabel } from "@/data/planning";
 import {
   confirmLink,
@@ -73,7 +73,7 @@ export function ReadinessBoard({ jobs, hasOpenUpdate }: { jobs: Job[]; hasOpenUp
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     </span>
                     <span className="block text-sm font-medium text-muted-foreground">
-                      {relativeDayLabel(start)} · {formatClock(start)} · {technicianName(job.technicianId)}
+                      {relativeDayLabel(start)} · {formatClock(start)} · {crewNames(job)}
                     </span>
                     {readiness.reasons.length > 0 && (
                       <ul className="mt-1 space-y-0.5 text-sm font-medium">

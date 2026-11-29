@@ -56,3 +56,23 @@ describe("next step on a job", () => {
     ]);
   });
 });
+
+describe("team jobs", () => {
+  it("tells a technician whose part is done that they are finished, while the job stays open", async () => {
+    const { nextStep } = await import("./progress");
+    const step = nextStep({ status: "ready", startedAt: "2026-11-29T08:00:00Z", cancellation: undefined }, {
+      hasOpenUpdate: false,
+      reportStatus: "submitted",
+    });
+    expect(step).toMatchObject({ kind: "view-report", hint: "Your part is done" });
+  });
+
+  it("sums up the reports of a team: to review first, then drafts, then reviewed", async () => {
+    const { teamReportStatus } = await import("./store");
+    const r = (status: "draft" | "submitted" | "reviewed") => ({ status }) as Parameters<typeof teamReportStatus>[0][number];
+    expect(teamReportStatus([])).toBeUndefined();
+    expect(teamReportStatus([r("reviewed"), r("submitted")])).toBe("submitted");
+    expect(teamReportStatus([r("reviewed"), r("draft")])).toBe("draft");
+    expect(teamReportStatus([r("reviewed"), r("reviewed")])).toBe("reviewed");
+  });
+});
