@@ -106,6 +106,7 @@ function DemoData() {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   return (
     <section className="space-y-3">
       <SectionTitle>Demo data</SectionTitle>
@@ -118,6 +119,11 @@ function DemoData() {
             Demo data was reset.
           </p>
         )}
+        {error && (
+          <p role="alert" className="font-semibold text-cancel-foreground">
+            {error}
+          </p>
+        )}
         {confirm ? (
           <div className="grid gap-2 sm:grid-cols-2">
             <FieldButton
@@ -125,9 +131,16 @@ function DemoData() {
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
+                setError(null);
                 try {
                   await resetDemo();
                   setDone(true);
+                } catch (err) {
+                  setError(
+                    navigator.onLine === false
+                      ? "No internet connection. Try again when you are online."
+                      : `The demo could not be reset: ${err instanceof Error ? err.message : "unknown error"}`,
+                  );
                 } finally {
                   setBusy(false);
                   setConfirm(false);
@@ -146,6 +159,7 @@ function DemoData() {
             className="flex-row text-base"
             onClick={() => {
               setDone(false);
+              setError(null);
               setConfirm(true);
             }}
           >

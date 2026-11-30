@@ -450,10 +450,15 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       await deleteJobFile(file);
       await loadJobs();
     },
+    // A failed reset is a database error, not a lost connection: the button shows the message.
     resetDemo: async () => {
-      await runMutation(storeResetDemoData);
-      await loadReports();
-      await loadInventory();
+      try {
+        await storeResetDemoData();
+      } finally {
+        await loadJobs();
+        await loadReports();
+        await loadInventory();
+      }
     },
     // Form errors (not set up yet) show next to the button, not as an outage.
     reportProblem: async (jobId, input) => {
