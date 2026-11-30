@@ -1,6 +1,16 @@
 import { useState, type FormEvent } from "react";
-import { Save, X } from "lucide-react";
-import { JOB_TYPES, WORKSPACE_STATE_LABELS, technicianName, technicians, type WorkspaceState } from "@/data/jobs";
+import { AlertTriangle, Save, X } from "lucide-react";
+import {
+  JOB_TYPES,
+  WORKSPACE_STATE_LABELS,
+  jobCode,
+  technicianName,
+  technicians,
+  type JobSchedule,
+  type WorkspaceState,
+} from "@/data/jobs";
+import { formatScheduleAbsolute, jobDayCount, scheduleClashes, scheduleFromDraft } from "@/data/planning";
+import { useTechnician } from "@/state/technician";
 import type { NewJobInput } from "@/data/store";
 import { cn } from "@/lib/utils";
 import { FieldButton } from "./FieldButton";
@@ -24,16 +34,29 @@ export const emptyJobInput: NewJobInput = {
 export function JobForm({
   initial,
   editing = false,
+  jobId,
   onSave,
 }: {
   initial: NewJobInput;
   editing?: boolean;
+  /** The job being edited, so it does not clash with itself. */
+  jobId?: string | undefined;
   onSave: (
     input: NewJobInput,
     options: { message?: string; notify: boolean },
   ) => void | Promise<void>;
 }) {
+  const { jobs } = useTechnician();
   const [draft, setDraft] = useState(initial);
+  const [multiDay, setMultiDay] = useState(Boolean(initial.schedule.endDate));
+  // Warn while planning: the same technician already has a job at that time.
+  let planned: JobSchedule | undefined;
+  try {
+    planned = scheduleFromDraft(draft.schedule);
+  } catch {
+    planned = undefined;
+  }
+  const clashes = planned ? scheduleClashes(jobs, { id: jobId, technicianIds: draft.technicianIds, schedule: planned }) : [];
   const [message, setMessage] = useState("");
   const [notify, setNotify] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -74,19 +97,53 @@ export function JobForm({
           <legend className="contents">
             <FieldLabel>Planned for</FieldLabel>
           </legend>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <label className="col-span-2 min-w-0 sm:col-span-1">
-              <span className="mb-1 block text-xs font-medium text-muted-foreground">Date</span>
+          <div className="mb-3">
+            <Toggle
+              checked={multiDay}
+              label="Takes more than one day"
+              onChange={(next) => {
+                setMultiDay(next);
+                const { endDate: _endDate, ...rest } = draft.schedule;
+                setDraft({ ...draft, schedule: next ? { ...rest, endDate: rest.date } : rest });
+              }}
+            />
+          </div>
+          <div
+            className={cn(
+              "grid grid-cols-2 gap-3",
+              multiDay
+                ? "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]"
+                : "sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]",
+            )}
+          >
+            <label className={cn("min-w-0", multiDay ? "col-span-1" : "col-span-2 sm:col-span-1")}>
+              <span className="mb-1 block text-xs font-medium text-muted-foreground">{multiDay ? "First day" : "Date"}</span>
               <TextInput
                 type="date"
                 required
-                aria-label="Date"
+                aria-label={multiDay ? "First day" : "Date"}
                 value={draft.schedule.date}
-                onChange={(e) =>
-                  setDraft({ ...draft, schedule: { ...draft.schedule, date: e.target.value } })
-                }
+                onChange={(e) => {
+                  const date = e.target.value;
+                  // Keep the last day on or after the first day.
+                  const endDate = draft.schedule.endDate && draft.schedule.endDate < date ? date : draft.schedule.endDate;
+                  setDraft({ ...draft, schedule: { ...draft.schedule, date, ...(multiDay ? { endDate } : {}) } });
+                }}
               />
             </label>
+            {multiDay && (
+              <label className="min-w-0">
+                <span className="mb-1 block text-xs font-medium text-muted-foreground">Last day</span>
+                <TextInput
+                  type="date"
+                  required
+                  aria-label="Last day"
+                  min={draft.schedule.date || undefined}
+                  value={draft.schedule.endDate ?? ""}
+                  onChange={(e) => setDraft({ ...draft, schedule: { ...draft.schedule, endDate: e.target.value } })}
+                />
+              </label>
+            )}
             <label className="min-w-0">
               <span className="mb-1 block text-xs font-medium text-muted-foreground">From</span>
               <TextInput
@@ -112,6 +169,30 @@ export function JobForm({
               />
             </label>
           </div>
+          {multiDay && planned && (
+            <p className="mt-2 text-sm font-medium text-muted-foreground">
+              {jobDayCount(planned)} days, {draft.schedule.start} – {draft.schedule.end} each day.
+            </p>
+          )}
+          {clashes.length > 0 && (
+            <div role="alert" className="mt-3 rounded-xl border border-change-border bg-change-surface p-3 text-sm">
+              <p className="flex items-center gap-2 font-semibold text-change-foreground">
+                <AlertTriangle className="size-4 shrink-0" aria-hidden /> Planning clash
+              </p>
+              <ul className="mt-1 space-y-1 font-medium">
+                {clashes.map((other) => (
+                  <li key={other.id}>
+                    {other.technicianIds
+                      .filter((id) => draft.technicianIds.includes(id))
+                      .map(technicianName)
+                      .join(", ")}{" "}
+                    already has {jobCode(other)} · {other.project} ({formatScheduleAbsolute(other.schedule!)})
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-muted-foreground">You can still save; move one of the jobs or pick another technician.</p>
+            </div>
+          )}
         </fieldset>
         <label>
           <FieldLabel>Job type</FieldLabel>

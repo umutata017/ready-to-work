@@ -7,12 +7,15 @@ import {
   Eye,
   FileText,
   FileUp,
+  ClipboardPlus,
   ImagePlus,
+  ListChecks,
   Package,
   PackageCheck,
   PencilLine,
   PlayCircle,
   PlusCircle,
+  TriangleAlert,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -38,6 +41,9 @@ const ICONS: Record<ActivityIcon, LucideIcon> = {
   delivered: PackageCheck,
   file: FileUp,
   photo: ImagePlus,
+  problem: TriangleAlert,
+  task: ListChecks,
+  extra: ClipboardPlus,
 };
 
 const TONES: Record<ActivityTone, string> = {
@@ -101,7 +107,8 @@ export function ActivityFeed({
   );
 }
 
-function ActivityRow({ item, last }: { item: ActivityItem; last: boolean }) {
+/** One timeline row. `job`: shown above the title when the list mixes jobs (the logbook). */
+export function ActivityRow({ item, last, job }: { item: ActivityItem; last: boolean; job?: ReactNode }) {
   const Icon = ICONS[item.icon];
   const meta = [formatActivityTime(item.at), item.by].filter(Boolean).join(" · ");
   return (
@@ -111,6 +118,7 @@ function ActivityRow({ item, last }: { item: ActivityItem; last: boolean }) {
         <Icon className="size-[0.9375rem]" strokeWidth={2.25} aria-hidden />
       </span>
       <div className="min-w-0 flex-1 pt-0.5">
+        {job && <div className="mb-0.5">{job}</div>}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.04em] text-foreground">{item.title}</p>
           {item.unseen && (

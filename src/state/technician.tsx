@@ -36,6 +36,18 @@ import {
   resetDemoData as storeResetDemoData,
   startJob as storeStartJob,
   confirmDocument as storeConfirmDocument,
+  reportProblem as storeReportProblem,
+  requestExtraWork as storeRequestExtraWork,
+  startNextReportPart,
+  reopenJob,
+  latestReports,
+  markExtraWorkPlanned as storeMarkExtraWorkPlanned,
+  setTaskDone as storeSetTaskDone,
+  markProblemSeen as storeMarkProblemSeen,
+  getInventory,
+  updateStock as storeUpdateStock,
+  addStockItem as storeAddStockItem,
+  type NewStockInput,
   type DocumentUpload,
   type JobChanges,
   type NewJobInput,
@@ -43,6 +55,7 @@ import {
   type JobReport,
   type ReportDraftInput,
 } from "@/data/store";
+import type { InventoryItem } from "@/data/inventory";
 
 const DEFAULT_TECHNICIAN_ID = "tech-a";
 const TECHNICIAN_KEY = "advantiq.technicianId";
@@ -107,6 +120,28 @@ type TechnicianContextValue = {
   /** The technician confirms having this new document version (false takes it back). */
   confirmDocument: (fileId: string, confirmed: boolean) => Promise<void>;
   resetDemo: () => Promise<void>;
+  /** Tick a task off (true) or untick it, as this device's technician. */
+  setTaskDone: (jobId: string, taskId: string, done: boolean) => Promise<void>;
+  /** This device's technician reports a problem on the job, during the work. */
+  reportProblem: (jobId: string, input: { tag: string; note?: string | undefined }) => Promise<void>;
+  /** This device's technician asks for work that was not planned. */
+  requestExtraWork: (
+    jobId: string,
+    input: { tasks: string[]; extraDays?: number | undefined; needs?: string | undefined },
+  ) => Promise<void>;
+  /** The supervisor planned the extra work (without changing the job, or after editing it). */
+  markExtraWorkPlanned: (requestId: string) => Promise<void>;
+  /**
+   * After the job is extended: the job is open again, technicians who already handed in their
+   * report and do the extra work get a new report part, and the request is marked planned.
+   */
+  planExtraWork: (jobId: string, requestId: string, technicianIds: string[]) => Promise<void>;
+  /** The supervisor saw a reported problem. */
+  markProblemSeen: (problemId: string) => Promise<void>;
+  /** Warehouse stock; empty before the stock migration is run. */
+  inventory: InventoryItem[];
+  updateStock: (id: string, changes: { quantity?: number; location?: string }) => Promise<void>;
+  addStockItem: (input: NewStockInput) => Promise<void>;
   saveReportDraft: (input: ReportDraftInput) => Promise<JobReport>;
   /** Submit my report (my part is done); `completeWholeJob` also marks the whole job done. */
   submitReport: (input: ReportDraftInput, completeWholeJob: boolean) => Promise<JobReport>;
@@ -124,6 +159,7 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
   const [seenDeliveries, setSeenDeliveries] = useState<ReadonlySet<string>>(() => new Set());
   const [jobs, setJobs] = useState<Job[]>([]);
   const [reports, setReports] = useState<JobReport[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [hydrated, setHydrated] = useState(false);
   const [backendError, setBackendError] = useState<string | null>(null);
   const loadVersion = useRef(0);
@@ -197,9 +233,19 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function loadInventory() {
+    if (!supabaseConfigured) return;
+    try {
+      setInventory(await getInventory());
+    } catch {
+      // Stock is extra information: keep the last list (or none) and let the rest of the app work.
+    }
+  }
+
   useEffect(() => {
     void loadJobs();
     void loadReports();
+    void loadInventory();
     if (!supabaseConfigured) return;
     const channel = supabase
       .channel("advantiq-demo-data")
@@ -235,6 +281,11 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
       )
       .on(
         "postgres_changes",
+        { event: "*", schema: "public", table: "inventory_items" },
+        () => void loadInventory(),
+      )
+      .on(
+        "postgres_changes",
         { event: "*", schema: "public", table: "reports" },
         () => void loadReports(),
       )
@@ -259,12 +310,14 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
         if (status === "SUBSCRIBED" && loadedOnce.current) {
           void loadJobs();
           void loadReports();
+          void loadInventory();
         }
       });
     const refresh = () => {
       if (document.visibilityState !== "visible") return;
       void loadJobs();
       void loadReports();
+      void loadInventory();
     };
     const wentOffline = () => setConnection("offline");
     document.addEventListener("visibilitychange", refresh);
@@ -319,6 +372,7 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
     retry: () => {
       void loadJobs();
       void loadReports();
+      void loadInventory();
     },
     technicianId,
     setTechnicianId: (id) => {
@@ -333,7 +387,8 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
     jobs,
     reports,
     getJob: (id) => jobs.find((job) => job.id === id),
-    getReport: (jobId) => reports.find((report) => report.jobId === jobId && report.technicianId === technicianId),
+    getReport: (jobId) =>
+      latestReports(reports.filter((report) => report.jobId === jobId && report.technicianId === technicianId))[0],
     jobReports: (jobId) => reports.filter((report) => report.jobId === jobId),
     isUpdateSeen: (job) => openEntries(job).length === 0,
     openUpdate: (job) => latestOpenEntry(job),
@@ -398,6 +453,62 @@ export function TechnicianProvider({ children }: { children: ReactNode }) {
     resetDemo: async () => {
       await runMutation(storeResetDemoData);
       await loadReports();
+      await loadInventory();
+    },
+    // Form errors (not set up yet) show next to the button, not as an outage.
+    reportProblem: async (jobId, input) => {
+      await storeReportProblem(jobId, technicianId, input);
+      await loadJobs();
+    },
+    setTaskDone: async (jobId, taskId, done) => {
+      // Tick straight away; the reload confirms it (or puts it back when it failed).
+      setJobs((current) =>
+        current.map((job) =>
+          job.id !== jobId
+            ? job
+            : {
+                ...job,
+                tasks: job.tasks.map((task) =>
+                  task.id === taskId
+                    ? { ...task, doneAt: done ? new Date().toISOString() : undefined, doneBy: done ? technicianId : undefined }
+                    : task,
+                ),
+              },
+        ),
+      );
+      try {
+        await storeSetTaskDone(jobId, taskId, done ? technicianId : null);
+      } finally {
+        await loadJobs();
+      }
+    },
+    requestExtraWork: async (jobId, input) => {
+      await storeRequestExtraWork(jobId, technicianId, input);
+      await loadJobs();
+    },
+    markExtraWorkPlanned: (requestId) => runMutation(() => storeMarkExtraWorkPlanned(requestId)),
+    planExtraWork: async (jobId, requestId, technicianIds) => {
+      await runMutation(async () => {
+        await reopenJob(jobId);
+        for (const id of technicianIds) await startNextReportPart(jobId, id);
+        await storeMarkExtraWorkPlanned(requestId);
+      });
+      await loadReports();
+    },
+    markProblemSeen: (problemId) => runMutation(() => storeMarkProblemSeen(problemId)),
+    inventory,
+    updateStock: async (id, changes) => {
+      // Show the new amount straight away; the reload confirms it.
+      setInventory((current) => current.map((item) => (item.id === id ? { ...item, ...changes } : item)));
+      try {
+        await storeUpdateStock(id, changes);
+      } finally {
+        await loadInventory();
+      }
+    },
+    addStockItem: async (input) => {
+      await storeAddStockItem(input);
+      await loadInventory();
     },
     saveReportDraft: (input) => runReportMutation(() => storeSaveReportDraft(input)),
     submitReport: async (input, completeWholeJob) => {

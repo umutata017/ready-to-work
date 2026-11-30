@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronRight, Clock, DoorOpen, History, MapPin, Package } from "lucide-react";
+import { ChevronRight, Clock, DoorOpen, History, ListChecks, MapPin, Package } from "lucide-react";
 import { useMemo } from "react";
 import { buildActivity, formatActivityTime } from "@/data/activity";
 import {
   CANCEL_REASON_LABELS,
   jobCode,
   openPartOrders,
+  taskProgress,
   type Job,
 } from "@/data/jobs";
 import { jobTimeslot } from "@/data/planning";
@@ -75,7 +76,10 @@ export function JobCard({
   const supervisor = detailPath === "/supervisor/job/$jobId";
   const openOrders = job.cancellation ? [] : openPartOrders(job);
   const toOrder = openOrders.filter((order) => order.status === "requested").length;
-  const footer = openOrders.length > 0 || (supervisor && reportStatus);
+  const tasks = taskProgress(job);
+  // Task progress once the work is under way (or when some are already ticked).
+  const showTasks = tasks.total > 0 && !job.cancellation && (tasks.done > 0 || typeof job.startedAt === "string");
+  const footer = openOrders.length > 0 || (supervisor && reportStatus) || showTasks;
   const latest = useMemo(() => buildActivity(job, report)[0], [job, report]);
   // Before the work starts: is the workspace free? Only once the confirmation migration is applied.
   const workspace =
@@ -167,6 +171,17 @@ export function JobCard({
           footer ? "border-t border-border bg-secondary/60" : "pt-0",
         )}
       >
+        {showTasks && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums",
+              tasks.done === tasks.total ? "bg-card text-success ring-1 ring-inset ring-success" : "bg-accent text-foreground",
+            )}
+          >
+            <ListChecks className="size-3.5" aria-hidden />
+            {tasks.done}/{tasks.total} tasks
+          </span>
+        )}
         {openOrders.length > 0 && (
           <span
             className={cn(

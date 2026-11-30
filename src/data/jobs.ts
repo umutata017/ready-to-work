@@ -1,5 +1,12 @@
 // Dummy data for the prototype. Replace with real data source later.
-export type Task = { id: string; label: string; changed?: boolean };
+export type Task = {
+  id: string;
+  label: string;
+  changed?: boolean;
+  /** Ticked off during the job, and by whom. Undefined before the task-checkoff migration. */
+  doneAt?: string | undefined;
+  doneBy?: string | undefined;
+};
 export type JobStatus = "not-started" | "ready" | "done";
 export type ItemKind = "equipment" | "personnel" | "material";
 export type RequiredItem = {
@@ -17,7 +24,9 @@ export type UpdateKind =
   | "ready"
   | "started"
   | "cancelled"
-  | "workspace";
+  | "workspace"
+  | "problem"
+  | "extra-work";
 export type CancelReason = "resident" | "supervisor";
 export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
   resident: "Cancelled by resident",
@@ -203,6 +212,114 @@ export const REPORT_PROBLEM_TAGS = [
   "Drawing outdated",
   "Other",
 ] as const;
+
+/**
+ * A problem a technician reported while on the job (stored as a history entry of kind "problem").
+ * `seenAt` is when the supervisor saw it.
+ */
+export type SiteProblem = {
+  id: string;
+  at: string;
+  tag: string;
+  note?: string | undefined;
+  by: string; // technician id
+  seenAt?: string | undefined;
+};
+
+/** Problems reported on this job, newest first. */
+export function jobProblems(job: Pick<Job, "history">): SiteProblem[] {
+  return job.history
+    .filter((entry) => entry.kind === "problem")
+    .map((entry) => ({
+      id: entry.id,
+      at: entry.at,
+      tag: entry.field,
+      note: entry.newValue.trim() || undefined,
+      by: entry.actor ?? "",
+      seenAt: entry.seenAt,
+    }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** Problems the supervisor has not seen yet, across jobs, newest first. Not for cancelled jobs. */
+export function openProblems(jobs: Job[]): { job: Job; problem: SiteProblem }[] {
+  return jobs
+    .filter((job) => !job.cancellation)
+    .flatMap((job) => jobProblems(job).map((problem) => ({ job, problem })))
+    .filter(({ problem }) => !problem.seenAt)
+    .sort((a, b) => b.problem.at.localeCompare(a.problem.at));
+}
+
+/**
+ * Work found on site that was not planned, asked for by a technician (a history entry of kind
+ * "extra-work"). The supervisor plans it by extending the same job; `plannedAt` is when.
+ */
+export type ExtraWorkRequest = {
+  id: string;
+  at: string;
+  tasks: string[];
+  /** Extra working days the technician expects; undefined = not sure. 0 = fits in the planned time. */
+  extraDays?: number | undefined;
+  /** Who should do it, e.g. "an electrician". */
+  needs?: string | undefined;
+  by: string; // technician id
+  plannedAt?: string | undefined;
+};
+
+/** Extra work asked for on this job, newest first. */
+export function jobExtraWork(job: Pick<Job, "history">): ExtraWorkRequest[] {
+  return job.history
+    .filter((entry) => entry.kind === "extra-work")
+    .map((entry) => {
+      const days = entry.oldValue.trim() === "" ? undefined : Number(entry.oldValue);
+      return {
+        id: entry.id,
+        at: entry.at,
+        tasks: entry.newValue.split("\n").map((task) => task.trim()).filter(Boolean),
+        extraDays: days !== undefined && Number.isFinite(days) ? days : undefined,
+        needs: entry.message?.trim() || undefined,
+        by: entry.actor ?? "",
+        plannedAt: entry.seenAt,
+      };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
+/** Extra work still to be planned, across jobs, newest first. Not for cancelled jobs. */
+export function openExtraWork(jobs: Job[]): { job: Job; request: ExtraWorkRequest }[] {
+  return jobs
+    .filter((job) => !job.cancellation)
+    .flatMap((job) => jobExtraWork(job).map((request) => ({ job, request })))
+    .filter(({ request }) => !request.plannedAt)
+    .sort((a, b) => b.request.at.localeCompare(a.request.at));
+}
+
+/** "1 extra day", "2 extra days", "Fits in the planned time", "Not sure how long". */
+export function extraDaysLabel(days: number | undefined): string {
+  if (days === undefined) return "Not sure how long";
+  if (days === 0) return "Fits in the planned time";
+  return `${days} extra ${days === 1 ? "day" : "days"}`;
+}
+
+/** How many of the job's tasks are ticked off. */
+export function taskProgress(job: Pick<Job, "tasks">): { done: number; total: number } {
+  return { done: job.tasks.filter((task) => task.doneAt).length, total: job.tasks.length };
+}
+
+/**
+ * Whether this technician can tick tasks now: assigned, the job is open, and the work has
+ * started (or the database has no start step yet and the ready check is done).
+ */
+export function canTickTasks(job: Job, technicianId: string): boolean {
+  if (!isAssigned(job, technicianId) || job.cancellation || job.status === "done") return false;
+  if (job.startedAt === undefined) return job.status === "ready";
+  return typeof job.startedAt === "string";
+}
+
+/** Whether a technician on the job can still report a problem: assigned, and the job is not closed. */
+export function canReportProblem(job: Job, technicianId: string): boolean {
+  return isAssigned(job, technicianId) && !job.cancellation && job.status !== "done";
+}
 
 export const technicians: Technician[] = [
   { id: "tech-a", name: "Technician A" },

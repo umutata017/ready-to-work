@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { AppShell } from "@/components/field/AppShell";
+import { ClashNotice } from "@/components/field/ClashNotice";
+import { upcomingClashes } from "@/data/planning";
 import { FieldLabel, FieldSelect } from "@/components/field/inputs";
 import { useSupervisorNav } from "@/components/field/AppNav";
 import { Schedule } from "@/components/field/Schedule";
@@ -41,6 +43,7 @@ function SupervisorPlanning() {
           ))}
         </FieldSelect>
       </label>
+      <ClashNotice pairs={upcomingClashes(shown)} role="supervisor" />
       <Schedule
         jobs={shown}
         statusOf={(job) => displayStatus(job, Boolean(openUpdate(job)))}

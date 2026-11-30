@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { formatScheduleAbsolute, scheduleFromDraft, type ScheduleDraft } from "./planning";
 import { unconfirmedDocuments } from "./documents";
+import type { InventoryItem } from "./inventory";
 import {
   CANCEL_REASON_LABELS,
   WORKSPACE_STATE_LABELS,
@@ -36,6 +37,8 @@ export type JobReport = {
   id: string;
   jobId: string;
   technicianId: string;
+  /** 1 for the first report; 2, 3, … when the same technician comes back for extra work. */
+  part: number;
   notes: string;
   nothingToReport: boolean;
   problems: ReportProblem[];
@@ -43,6 +46,10 @@ export type JobReport = {
   photos: ReportPhoto[];
   followUpNeeded: boolean;
   followUpText?: string | undefined;
+  /** Extra work: extra working days expected (0 = fits in the planned time); undefined = not sure. */
+  followUpDays?: number | undefined;
+  /** Extra work: who should come, e.g. "an electrician". */
+  followUpNeeds?: string | undefined;
   startedAt?: string | undefined;
   endedAt?: string | undefined;
   status: ReportStatus;
@@ -61,6 +68,8 @@ export type ReportDraftInput = {
   materials: ReportMaterial[];
   followUpNeeded: boolean;
   followUpText?: string;
+  followUpDays?: number | undefined;
+  followUpNeeds?: string | undefined;
   startedAt?: string;
   endedAt?: string;
 };
@@ -80,8 +89,43 @@ export type TechnicianJobFilters = {
   search?: string;
   status?: DisplayStatus | "all";
   jobType?: string;
-  sort?: "default" | "project";
+  sort?: JobSort;
 };
+
+/** How a job list is ordered. "default": the screen's own grouping (by day, or as stored). */
+export type JobSort = "default" | "newest" | "oldest" | "planned" | "project";
+export const JOB_SORT_LABELS: Record<Exclude<JobSort, "default">, string> = {
+  newest: "Newest first",
+  oldest: "Oldest first",
+  planned: "Planned date",
+  project: "Project A–Z",
+};
+
+/** When the job was added: its "created" history entry, else nothing (older demo rows). */
+export function jobAddedAt(job: Pick<Job, "history">): string | undefined {
+  return job.history.find((entry) => entry.kind === "created")?.at;
+}
+
+/** Newest / oldest go by when the job was added, then by job number. */
+function compareAdded(a: Job, b: Job): number {
+  const at = (jobAddedAt(a) ?? "").localeCompare(jobAddedAt(b) ?? "");
+  if (at !== 0) return at;
+  const number = (job: Job) => (job.number ? job.number.year * 100000 + job.number.sequence : 0);
+  return number(a) - number(b) || a.id.localeCompare(b.id);
+}
+
+export function sortJobs(jobs: Job[], sort: JobSort): Job[] {
+  if (sort === "default") return jobs;
+  const sorted = [...jobs];
+  if (sort === "project") return sorted.sort((a, b) => a.project.localeCompare(b.project));
+  if (sort === "oldest") return sorted.sort(compareAdded);
+  if (sort === "newest") return sorted.sort((a, b) => compareAdded(b, a));
+  // Planned date: earliest first, jobs without a date last.
+  return sorted.sort((a, b) => {
+    if (!a.schedule || !b.schedule) return a.schedule ? -1 : b.schedule ? 1 : compareAdded(a, b);
+    return a.schedule.start.localeCompare(b.schedule.start) || compareAdded(a, b);
+  });
+}
 
 export function filterTechnicianJobs(
   jobs: Job[],
@@ -100,8 +144,7 @@ export function filterTechnicianJobs(
     );
   });
 
-  if (filters.sort !== "project") return filtered;
-  return [...filtered].sort((a, b) => a.project.localeCompare(b.project));
+  return sortJobs(filtered, filters.sort ?? "default");
 }
 
 type JobRow = {
@@ -135,7 +178,14 @@ type JobRow = {
   confirm_code?: string | null;
 };
 
-type TaskRow = { id: string; job_id: string; label: string; position: number };
+type TaskRow = {
+  id: string;
+  job_id: string;
+  label: string;
+  position: number;
+  done_at?: string | null; // missing until the task-checkoff migration is applied
+  done_by?: string | null;
+};
 type ItemRow = {
   id: string;
   job_id: string;
@@ -164,10 +214,13 @@ type ReportRow = {
   id: string;
   job_id: string;
   technician_id: string;
+  part?: number | null; // missing until the report-parts migration is applied
   notes: string;
   nothing_to_report: boolean;
   follow_up_needed: boolean;
   follow_up_text: string | null;
+  follow_up_days?: number | null; // missing until the report-extra-work-details migration is applied
+  follow_up_needs?: string | null;
   started_at: string | null;
   ended_at: string | null;
   status: ReportStatus;
@@ -378,7 +431,12 @@ function mapJob(
     tasks: tasks
       .filter((task) => task.job_id === job.id)
       .sort((a, b) => a.position - b.position)
-      .map((task) => ({ id: localChildId(task.id), label: task.label })),
+      .map((task) => ({
+        id: localChildId(task.id),
+        label: task.label,
+        doneAt: task.done_at ? new Date(task.done_at).toISOString() : undefined,
+        doneBy: task.done_by ?? undefined,
+      })),
     items: items
       .filter((item) => item.job_id === job.id)
       .sort((a, b) => a.position - b.position)
@@ -483,6 +541,7 @@ function mapReport(
     id: report.id,
     jobId: report.job_id,
     technicianId: report.technician_id,
+    part: report.part ?? 1,
     notes: report.notes,
     nothingToReport: report.nothing_to_report,
     problems: problems
@@ -506,6 +565,8 @@ function mapReport(
       })),
     followUpNeeded: report.follow_up_needed,
     followUpText: report.follow_up_text ?? undefined,
+    followUpDays: report.follow_up_days ?? undefined,
+    followUpNeeds: report.follow_up_needs ?? undefined,
     startedAt: report.started_at ?? undefined,
     endedAt: report.ended_at ?? undefined,
     status: report.status,
@@ -552,9 +613,55 @@ export async function getReports(): Promise<JobReport[]> {
   );
 }
 
-/** A technician's own report on a job (each technician on a team writes their own). */
+/** Each technician's latest report part per job (the one that counts for "is their part done"). */
+export function latestReports(reports: JobReport[]): JobReport[] {
+  const latest = new Map<string, JobReport>();
+  for (const report of reports) {
+    const key = `${report.jobId}|${report.technicianId}`;
+    const current = latest.get(key);
+    if (!current || report.part > current.part) latest.set(key, report);
+  }
+  return [...latest.values()];
+}
+
+/** A technician's own report on a job: their latest part (each technician on a team writes their own). */
 export async function getReportForJob(jobId: string, technicianId: string): Promise<JobReport | undefined> {
-  return (await getReports()).find((report) => report.jobId === jobId && report.technicianId === technicianId);
+  return latestReports(
+    (await getReports()).filter((report) => report.jobId === jobId && report.technicianId === technicianId),
+  )[0];
+}
+
+/**
+ * The same technician comes back for extra work: their report is handed in, so they get the
+ * next part to write. Nothing happens when they have no report yet or are still writing one.
+ */
+export async function startNextReportPart(jobId: string, technicianId: string): Promise<void> {
+  const latest = await getReportForJob(jobId, technicianId);
+  if (!latest || latest.status === "draft") return;
+  const { error } = await supabase.from("reports").insert({
+    job_id: jobId,
+    technician_id: technicianId,
+    part: latest.part + 1,
+    notes: "",
+    status: "draft",
+  });
+  if (isMissingColumn(error, "part")) {
+    throw new Error("A second report for the same technician is not set up yet. Run the report-parts migration.");
+  }
+  throwIfError(error);
+}
+
+/** Extra work on a job that was already marked done: it is open again. */
+export async function reopenJob(jobId: string): Promise<void> {
+  let { error } = await supabase
+    .from("jobs")
+    .update({ status: "ready", completed_by: null, completed_at: null })
+    .eq("id", jobId)
+    .eq("status", "done");
+  if (isMissingColumn(error, "completed_by") || isMissingColumn(error, "completed_at")) {
+    ({ error } = await supabase.from("jobs").update({ status: "ready" }).eq("id", jobId).eq("status", "done"));
+  }
+  throwIfError(error);
 }
 
 /**
@@ -589,21 +696,30 @@ export async function saveReportDraft(input: ReportDraftInput): Promise<JobRepor
   if (existing && existing.status !== "draft") {
     throw new Error("This report has already been submitted and is read-only.");
   }
-  const fields = {
+  const fields: Record<string, unknown> = {
     job_id: input.jobId,
     technician_id: input.technicianId,
     notes: input.notes,
     nothing_to_report: input.nothingToReport,
     follow_up_needed: input.followUpNeeded,
     follow_up_text: input.followUpText?.trim() || null,
+    follow_up_days: input.followUpNeeded ? (input.followUpDays ?? null) : null,
+    follow_up_needs: input.followUpNeeded ? input.followUpNeeds?.trim() || null : null,
     started_at: input.startedAt || null,
     ended_at: input.endedAt || null,
     status: "draft",
   };
   // Update this technician's own report, or start one.
-  const { data: reportRow, error: reportError } = existing
-    ? await supabase.from("reports").update(fields).eq("id", existing.id).select("*").single()
-    : await supabase.from("reports").insert(fields).select("*").single();
+  const write = (values: Record<string, unknown>) =>
+    existing
+      ? supabase.from("reports").update(values).eq("id", existing.id).select("*").single()
+      : supabase.from("reports").insert(values).select("*").single();
+  let { data: reportRow, error: reportError } = await write(fields);
+  // Before the extra-work-details migration: save without those two.
+  if (isMissingColumn(reportError, "follow_up_days") || isMissingColumn(reportError, "follow_up_needs")) {
+    const { follow_up_days: _days, follow_up_needs: _needs, ...rest } = fields;
+    ({ data: reportRow, error: reportError } = await write(rest));
+  }
   if (reportError && (reportError as { code?: string }).code === UNIQUE_VIOLATION) {
     throw new Error(
       "A teammate already started the report for this job. Run the job-crew migration so everyone can write their own.",
@@ -1138,11 +1254,11 @@ export async function editJob(
 async function replaceTasks(jobId: string, labels: string[]): Promise<void> {
   const existingResult = await supabase
     .from("job_tasks")
-    .select("id, position")
+    .select("id, position, label")
     .eq("job_id", jobId)
     .order("position");
   throwIfError(existingResult.error);
-  const existing = (existingResult.data ?? []) as Array<{ id: string; position: number }>;
+  const existing = (existingResult.data ?? []) as Array<{ id: string; position: number; label: string }>;
 
   for (let position = 0; position < labels.length; position += 1) {
     const task = existing[position];
@@ -1155,6 +1271,11 @@ async function replaceTasks(jobId: string, labels: string[]): Promise<void> {
             .eq("id", task.id)
         ).error,
       );
+      // A task that now says something else is not done any more.
+      if (task.label !== labels[position]) {
+        const { error } = await supabase.from("job_tasks").update({ done_at: null, done_by: null }).eq("id", task.id);
+        if (!isMissingColumn(error, "done_at")) throwIfError(error);
+      }
     } else {
       throwIfError(
         (
@@ -1577,6 +1698,164 @@ function isNetworkError(error: { message: string }): boolean {
  * Random id for storage paths. crypto.randomUUID only exists on https pages, and
  * phones testing the app over plain http on the local network do not have it.
  */
+// ---- Ticking off tasks during the job ----
+
+/** Tick a task off (technicianId) or untick it (null). */
+export async function setTaskDone(
+  jobId: string,
+  taskId: string,
+  technicianId: string | null,
+  at = new Date().toISOString(),
+): Promise<void> {
+  const { error } = await supabase
+    .from("job_tasks")
+    .update(technicianId ? { done_at: at, done_by: technicianId } : { done_at: null, done_by: null })
+    .eq("id", databaseChildId(jobId, taskId))
+    .eq("job_id", jobId);
+  if (isMissingColumn(error, "done_at") || isMissingColumn(error, "done_by")) {
+    throw new Error("Ticking off tasks is not set up in the database yet. Run the task-checkoff migration.");
+  }
+  throwIfError(error);
+}
+
+// ---- Problems reported during the job ----
+
+/** A technician reports a problem while on the job. The supervisor sees it straight away. */
+export async function reportProblem(
+  jobId: string,
+  technicianId: string,
+  input: { tag: string; note?: string | undefined },
+  at = new Date().toISOString(),
+): Promise<void> {
+  const tag = input.tag.trim();
+  if (!tag) throw new Error("Choose what kind of problem it is.");
+  const { error } = await insertUpdates({
+    id: `${jobId}-problem-${Date.now()}`,
+    job_id: jobId,
+    kind: "problem",
+    field: tag,
+    old_value: "",
+    new_value: input.note?.trim() ?? "",
+    notify: false,
+    actor: technicianId,
+    created_at: at,
+  });
+  if (error && /job_updates_kind_check/.test(error.message)) {
+    throw new Error("Reporting problems is not set up in the database yet. Run the problems-and-stock migration.");
+  }
+  throwIfError(error);
+}
+
+/** A technician asks for work that was not planned: new tasks, how long, and who is needed. */
+export async function requestExtraWork(
+  jobId: string,
+  technicianId: string,
+  input: { tasks: string[]; extraDays?: number | undefined; needs?: string | undefined },
+  at = new Date().toISOString(),
+): Promise<void> {
+  const tasks = input.tasks.map((task) => task.trim()).filter(Boolean);
+  if (tasks.length === 0) throw new Error("Write down what still has to be done.");
+  const { error } = await insertUpdates({
+    id: `${jobId}-extra-${Date.now()}`,
+    job_id: jobId,
+    kind: "extra-work",
+    field: "Extra work",
+    old_value: input.extraDays === undefined ? "" : String(input.extraDays),
+    new_value: tasks.join("\n"),
+    message: input.needs?.trim() || null,
+    notify: false,
+    actor: technicianId,
+    created_at: at,
+  });
+  if (error && /job_updates_kind_check/.test(error.message)) {
+    throw new Error("Asking for extra work is not set up in the database yet. Run the extra-work migration.");
+  }
+  throwIfError(error);
+}
+
+/** The supervisor planned the extra work (extended the job). */
+export async function markExtraWorkPlanned(requestId: string, at = new Date().toISOString()): Promise<void> {
+  const mark = (fields: Record<string, unknown>) =>
+    supabase.from("job_updates").update(fields).eq("id", requestId).eq("kind", "extra-work").is("seen_at", null);
+  let { error } = await mark({ seen_at: at, seen_by: "supervisor" });
+  if (isMissingColumn(error, "seen_by")) ({ error } = await mark({ seen_at: at }));
+  throwIfError(error);
+}
+
+/** The supervisor saw the problem. */
+export async function markProblemSeen(problemId: string, at = new Date().toISOString()): Promise<void> {
+  const mark = (fields: Record<string, unknown>) =>
+    supabase.from("job_updates").update(fields).eq("id", problemId).eq("kind", "problem").is("seen_at", null);
+  let { error } = await mark({ seen_at: at, seen_by: "supervisor" });
+  if (isMissingColumn(error, "seen_by")) ({ error } = await mark({ seen_at: at }));
+  throwIfError(error);
+}
+
+// ---- Warehouse stock ----
+
+type InventoryRow = {
+  id: string;
+  name: string;
+  kind: InventoryItem["kind"];
+  location: string;
+  quantity: number;
+  updated_at: string;
+};
+
+const STOCK_NOT_SET_UP = "The warehouse stock is not set up in the database yet. Run the problems-and-stock migration.";
+
+/** Everything in the warehouse. Empty before the migration is run. */
+export async function getInventory(): Promise<InventoryItem[]> {
+  const { data, error } = await supabase.from("inventory_items").select("*");
+  if (isMissingTable(error)) return [];
+  throwIfError(error);
+  return ((data ?? []) as InventoryRow[])
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      kind: row.kind,
+      location: row.location,
+      quantity: row.quantity,
+      updatedAt: row.updated_at,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Supervisor: change how many there are and/or where they are kept. */
+export async function updateStock(
+  id: string,
+  changes: { quantity?: number; location?: string },
+  at = new Date().toISOString(),
+): Promise<void> {
+  const fields: Record<string, unknown> = { updated_at: at };
+  if (changes.quantity !== undefined) {
+    if (!Number.isInteger(changes.quantity) || changes.quantity < 0) throw new Error("The amount must be 0 or more.");
+    fields.quantity = changes.quantity;
+  }
+  if (changes.location !== undefined) fields.location = changes.location.trim();
+  const { error } = await supabase.from("inventory_items").update(fields).eq("id", id);
+  if (isMissingTable(error)) throw new Error(STOCK_NOT_SET_UP);
+  throwIfError(error);
+}
+
+export type NewStockInput = { name: string; kind: InventoryItem["kind"]; location: string; quantity: number };
+
+export async function addStockItem(input: NewStockInput, at = new Date().toISOString()): Promise<void> {
+  const name = input.name.trim();
+  if (!name) throw new Error("Give the item a name.");
+  if (!Number.isInteger(input.quantity) || input.quantity < 0) throw new Error("The amount must be 0 or more.");
+  const { error } = await supabase.from("inventory_items").insert({
+    id: `stock-${randomId()}`,
+    name,
+    kind: input.kind,
+    location: input.location.trim(),
+    quantity: input.quantity,
+    updated_at: at,
+  });
+  if (isMissingTable(error)) throw new Error(STOCK_NOT_SET_UP);
+  throwIfError(error);
+}
+
 export function randomId(): string {
   const cryptoApi = globalThis.crypto as Crypto | undefined;
   if (typeof cryptoApi?.randomUUID === "function") return cryptoApi.randomUUID();

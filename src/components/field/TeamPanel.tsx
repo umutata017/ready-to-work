@@ -1,7 +1,7 @@
 import { CheckCircle2, CircleDashed, Flag, PencilLine } from "lucide-react";
 import { useState } from "react";
 import { technicianName, type Job } from "@/data/jobs";
-import { formatTime, type JobReport } from "@/data/store";
+import { formatTime, latestReports, type JobReport } from "@/data/store";
 import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 import { FieldButton } from "./FieldButton";
@@ -18,7 +18,8 @@ export function TeamPanel({ job, reports, me }: { job: Job; reports: JobReport[]
   const [error, setError] = useState<string | null>(null);
   if (job.technicianIds.length < 2) return null;
 
-  const reportOf = (id: string) => reports.find((report) => report.technicianId === id);
+  // The latest part counts: back for extra work means not done again until that report is in.
+  const reportOf = (id: string) => latestReports(reports).find((report) => report.technicianId === id);
   const partDone = (id: string) => {
     const status = reportOf(id)?.status;
     return status === "submitted" || status === "reviewed";

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useSupervisorNav } from "@/components/field/AppNav";
 import { AppShell } from "@/components/field/AppShell";
 import { FieldButton } from "@/components/field/FieldButton";
+import { ReportsTabs } from "@/components/field/ReportsTabs";
 import { jobCode, technicianName, type Job } from "@/data/jobs";
 import { REPORT_STATUS_LABELS, formatTime, type JobReport } from "@/data/store";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ function SupervisorReports() {
 
   return (
     <AppShell title="Reports" subtitle="What technicians reported after their jobs" nav={{ items: nav }}>
+      <ReportsTabs current="reports" />
       {rows.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-3xl border border-dashed border-border px-6 py-12 text-center">
           <ClipboardList className="size-10 text-muted-foreground" aria-hidden />

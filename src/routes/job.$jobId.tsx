@@ -30,9 +30,11 @@ import {
 } from "@/components/field/JobSections";
 import { PartsPanel } from "@/components/field/PartsPanel";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
+import { ProblemsPanel } from "@/components/field/ProblemsPanel";
+import { ExtraWorkPanel } from "@/components/field/ExtraWorkPanel";
 import { DontTravelNotice } from "@/components/field/WorkspacePanel";
 import { TeamPanel } from "@/components/field/TeamPanel";
-import { jobCode, openPartOrders, type Job } from "@/data/jobs";
+import { canTickTasks, jobCode, openPartOrders, type Job } from "@/data/jobs";
 import { nextStep } from "@/data/progress";
 import { openEntries, type JobReport } from "@/data/store";
 import { useTechnician } from "@/state/technician";
@@ -145,7 +147,7 @@ function DetailsTab({
           <TeamPanel job={job} reports={reports} me={technicianId} />
         </div>
         <div className="order-4">
-          <TaskList job={job} changed={changed} />
+          <TaskList job={job} changed={changed} canTick={canTickTasks(job, technicianId)} />
         </div>
         <div className="order-5">
           <RequiredItems job={job} />
@@ -157,6 +159,12 @@ function DetailsTab({
             <JobProgress job={job} reportStatus={report?.status} linkSteps />
           </div>
         )}
+        <div className="order-2 empty:hidden">
+          <ProblemsPanel job={job} role="technician" />
+        </div>
+        <div className="order-2 empty:hidden">
+          <ExtraWorkPanel job={job} role="technician" />
+        </div>
         <div className="order-6">
           <ActivityFeed
             job={job}

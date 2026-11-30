@@ -1,6 +1,6 @@
 import { documentVersion, unconfirmedDocuments } from "./documents";
 import { openPartOrders, requesterName, workspaceState, type Job } from "./jobs";
-import { addDays, formatClock, formatShortDay, isSameDay, startOfDay } from "./planning";
+import { addDays, formatClock, formatShortDay, isMultiDay, isSameDay, startOfDay } from "./planning";
 
 /**
  * Go / no-go before the technician travels.
@@ -152,9 +152,14 @@ export function confirmLink(code: string, origin: string): string {
 /** The message the supervisor sends to the site contact. */
 export function confirmMessage(job: Pick<Job, "project" | "address" | "schedule" | "siteContact">, link: string): string {
   const name = job.siteContact?.name?.trim();
-  const when = job.schedule
-    ? `${formatShortDay(new Date(job.schedule.start))}, ${formatClock(new Date(job.schedule.start))}–${formatClock(new Date(job.schedule.end))}`
-    : "the planned time";
+  const hours = job.schedule
+    ? `${formatClock(new Date(job.schedule.start))}–${formatClock(new Date(job.schedule.end))}`
+    : "";
+  const when = !job.schedule
+    ? "the planned time"
+    : isMultiDay(job.schedule)
+      ? `${formatShortDay(new Date(job.schedule.start))} to ${formatShortDay(new Date(job.schedule.end))}, ${hours} each day`
+      : `${formatShortDay(new Date(job.schedule.start))}, ${hours}`;
   return (
     `${name ? `Hello ${name}, ` : "Hello, "}our technician is planned for "${job.project}" at ${job.address} on ${when}. ` +
     `Is the workspace available and reachable then? Please tap to answer: ${link}`

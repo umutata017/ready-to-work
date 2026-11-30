@@ -14,12 +14,16 @@ import { AppShell } from "@/components/field/AppShell";
 import { FieldButton } from "@/components/field/FieldButton";
 import { FieldSelect, TextInput } from "@/components/field/inputs";
 import { JobCard } from "@/components/field/JobCard";
+import { JobTable, JobViewToggle, useJobView } from "@/components/field/JobTable";
 import { useSupervisorNav } from "@/components/field/AppNav";
+import { OpenProblemsList } from "@/components/field/ProblemsPanel";
 import { ReadinessBoard } from "@/components/field/ReadinessBoard";
 import { SummaryTiles } from "@/components/field/SummaryTiles";
-import { isAssigned, technicians } from "@/data/jobs";
-import { formatLongDay, isSameDay } from "@/data/planning";
-import { displayStatus, matchesJobSearch, teamReportStatus } from "@/data/store";
+import { isAssigned, openExtraWork, openProblems, technicians } from "@/data/jobs";
+import { OpenExtraWorkList } from "@/components/field/ExtraWorkPanel";
+import { coversDay, formatLongDay, upcomingClashes } from "@/data/planning";
+import { ClashNotice } from "@/components/field/ClashNotice";
+import { JOB_SORT_LABELS, displayStatus, matchesJobSearch, sortJobs, teamReportStatus, type JobSort } from "@/data/store";
 import { useTechnician } from "@/state/technician";
 
 export const Route = createFileRoute("/supervisor/")({
@@ -48,10 +52,12 @@ function SupervisorJobs() {
   const [search, setSearch] = useState("");
   const [technician, setTechnician] = useState("all");
   const [status, setStatus] = useState("all");
+  const [sort, setSort] = useState<JobSort>("default");
+  const [view, setView] = useJobView();
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const filtersActive = Boolean(search || technician !== "all" || status !== "all");
-  const activeFilterCount = [technician !== "all", status !== "all"].filter(Boolean).length;
-  const filtered = jobs.filter(
+  const filtersActive = Boolean(search || technician !== "all" || status !== "all" || sort !== "default");
+  const activeFilterCount = [technician !== "all", status !== "all", sort !== "default"].filter(Boolean).length;
+  const filtered = sortJobs(jobs, sort).filter(
     (job) =>
       matchesJobSearch(job, search) &&
       (technician === "all" || isAssigned(job, technician)) &&
@@ -62,6 +68,7 @@ function SupervisorJobs() {
     setSearch("");
     setTechnician("all");
     setStatus("all");
+    setSort("default");
   }
 
   return (
@@ -82,7 +89,7 @@ function SupervisorJobs() {
         tiles={[
           {
             label: "Jobs today",
-            value: jobs.filter((job) => !job.cancellation && job.schedule && isSameDay(new Date(job.schedule.start), new Date())).length,
+            value: jobs.filter((job) => !job.cancellation && job.schedule && coversDay(job.schedule, new Date())).length,
             icon: CalendarDays,
             to: "/supervisor/planning",
           },
@@ -112,6 +119,9 @@ function SupervisorJobs() {
           },
         ]}
       />
+      <OpenProblemsList items={openProblems(jobs)} />
+      <OpenExtraWorkList items={openExtraWork(jobs)} />
+      <ClashNotice pairs={upcomingClashes(jobs)} role="supervisor" />
       <ReadinessBoard jobs={jobs} hasOpenUpdate={(job) => Boolean(openUpdate(job))} />
       <section className="space-y-2" aria-label="Filter jobs">
         <div className="flex items-center gap-2">
@@ -140,9 +150,10 @@ function SupervisorJobs() {
               <span className="grid size-5 place-items-center rounded-full bg-primary text-xs">{activeFilterCount}</span>
             )}
           </FieldButton>
+          <JobViewToggle view={view} onChange={setView} />
         </div>
         {filtersOpen && (
-          <div id="supervisor-job-filters" className="grid gap-2 pt-1 sm:grid-cols-2">
+          <div id="supervisor-job-filters" className="grid gap-2 pt-1 sm:grid-cols-3">
             <label>
               <span className="sr-only">Technician</span>
               <FieldSelect aria-label="Technician" value={technician} onChange={(e) => setTechnician(e.target.value)}>
@@ -166,6 +177,17 @@ function SupervisorJobs() {
                 <option value="cancelled">Cancelled</option>
               </FieldSelect>
             </label>
+            <label>
+              <span className="sr-only">Sort</span>
+              <FieldSelect aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as JobSort)}>
+                <option value="default">Default order</option>
+                {(["newest", "oldest", "planned", "project"] as const).map((key) => (
+                  <option key={key} value={key}>
+                    {JOB_SORT_LABELS[key]}
+                  </option>
+                ))}
+              </FieldSelect>
+            </label>
           </div>
         )}
         {filtersActive && (
@@ -178,6 +200,15 @@ function SupervisorJobs() {
           </button>
         )}
       </section>
+      {view === "table" ? (
+        <JobTable
+          jobs={filtered}
+          statusOf={(job) => displayStatus(job, Boolean(openUpdate(job)))}
+          hasOpenUpdate={(job) => Boolean(openUpdate(job))}
+          detailPath="/supervisor/job/$jobId"
+          supervisor
+        />
+      ) : (
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {filtered.map((job) => (
           <JobCard
@@ -190,6 +221,7 @@ function SupervisorJobs() {
           />
         ))}
       </section>
+      )}
       {filtered.length === 0 && jobs.length > 0 && (
         <p className="py-5 text-center text-muted-foreground">No matching jobs</p>
       )}

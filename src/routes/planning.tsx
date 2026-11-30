@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AppShell } from "@/components/field/AppShell";
+import { ClashNotice } from "@/components/field/ClashNotice";
+import { upcomingClashes } from "@/data/planning";
 import { useTechnicianNav } from "@/components/field/AppNav";
 import { Schedule } from "@/components/field/Schedule";
 import { displayStatus } from "@/data/store";
@@ -27,6 +29,7 @@ function TechnicianPlanning() {
       subtitle="Your jobs on the calendar"
       nav={{ items: nav }}
     >
+      <ClashNotice pairs={upcomingClashes(myJobs)} role="technician" />
       <Schedule
         jobs={myJobs}
         statusOf={(job) => displayStatus(job, Boolean(openUpdate(job)))}

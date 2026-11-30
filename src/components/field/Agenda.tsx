@@ -3,11 +3,14 @@ import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, MapPin, User } 
 import { crewNames, jobCode, type Job } from "@/data/jobs";
 import {
   addDays,
+  dayOfJob,
   findOverlaps,
   formatClock,
   formatLongDay,
   formatWeekRange,
+  isMultiDay,
   isSameDay,
+  jobDayCount,
   jobsOnDay,
   startOfWeek,
   weekDays,
@@ -120,6 +123,7 @@ export function Agenda({
                       detailPath={detailPath}
                       supervisor={supervisor}
                       clashes={overlaps.get(job.id) ?? []}
+                      day={day}
                     />
                   </li>
                 ))}
@@ -159,13 +163,17 @@ export function AgendaEntry({
   detailPath,
   supervisor,
   clashes,
+  day,
 }: {
   job: Job;
   status: DisplayStatus;
   detailPath: DetailPath;
   supervisor: boolean;
   clashes: Job[];
+  /** The calendar day this entry is listed under: shows "Day 2 of 3" for jobs over several days. */
+  day?: Date | undefined;
 }) {
+  const dayNumber = job.schedule && day && isMultiDay(job.schedule) ? dayOfJob(job.schedule, day) : undefined;
   const cancelled = status === "cancelled";
   return (
     <Link
@@ -185,6 +193,11 @@ export function AgendaEntry({
           <>
             <p className="text-lg">{formatClock(new Date(job.schedule.start))}</p>
             <p className="text-sm text-muted-foreground">{formatClock(new Date(job.schedule.end))}</p>
+            {dayNumber && (
+              <p className="mt-1 inline-block rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-semibold text-brand-ink">
+                Day {dayNumber}/{jobDayCount(job.schedule)}
+              </p>
+            )}
           </>
         ) : (
           <p className="text-sm text-muted-foreground">{job.timeslot}</p>

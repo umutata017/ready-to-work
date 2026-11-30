@@ -1,7 +1,9 @@
 import { Plus, X } from "lucide-react";
 import type { ItemKind } from "@/data/jobs";
 import { FieldLabel, FieldSelect, TextInput } from "@/components/field/inputs";
+import { useTechnician } from "@/state/technician";
 import { FieldButton } from "./FieldButton";
+import { StockLine } from "./StockPanel";
 
 export type ItemDraft = { label: string; kind: ItemKind };
 
@@ -51,9 +53,16 @@ export function TaskListEditor({ tasks, onChange }: { tasks: string[]; onChange:
 
 /** Editable list of required items (label + kind), shared by the new-job and edit-job forms. */
 export function ItemListEditor({ items, onChange }: { items: ItemDraft[]; onChange: (items: ItemDraft[]) => void }) {
+  // Suggest what is in the warehouse, so a job's items match the stock (and show where it is).
+  const { inventory } = useTechnician();
   return (
     <div>
       <FieldLabel>Required items</FieldLabel>
+      <datalist id="stock-names">
+        {inventory.map((stock) => (
+          <option key={stock.id} value={stock.name} />
+        ))}
+      </datalist>
       <div className="space-y-2">
         {items.map((item, i) => (
           <div key={i} className="grid grid-cols-[minmax(0,1fr)_3.75rem] gap-2">
@@ -62,8 +71,14 @@ export function ItemListEditor({ items, onChange }: { items: ItemDraft[]; onChan
               className="col-span-2"
               value={item.label}
               placeholder="e.g. 15 m scissor lift"
-              onChange={(e) => onChange(items.map((it, j) => (j === i ? { ...it, label: e.target.value } : it)))}
+              list="stock-names"
+              onChange={(e) => {
+                const label = e.target.value;
+                const stock = inventory.find((s) => s.name === label);
+                onChange(items.map((it, j) => (j === i ? { ...it, label, ...(stock ? { kind: stock.kind } : {}) } : it)));
+              }}
             />
+            <StockLine item={item} className="col-span-2 -mt-1 px-1" />
             <FieldSelect
               aria-label={`Kind for item ${i + 1}`}
               value={item.kind}

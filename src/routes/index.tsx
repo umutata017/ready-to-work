@@ -18,10 +18,12 @@ import { AppShell } from "@/components/field/AppShell";
 import { FieldButton } from "@/components/field/FieldButton";
 import { FieldSelect, TextInput } from "@/components/field/inputs";
 import { JobCard } from "@/components/field/JobCard";
+import { JobTable, JobViewToggle, useJobView } from "@/components/field/JobTable";
 import { UpdateBanner } from "@/components/field/UpdateBanner";
 import { JOB_TYPES, isAssigned, type Job } from "@/data/jobs";
-import { formatLongDay, groupJobsForList, isSameDay } from "@/data/planning";
-import { displayStatus, filterTechnicianJobs, type DisplayStatus } from "@/data/store";
+import { coversDay, formatLongDay, groupJobsForList, upcomingClashes } from "@/data/planning";
+import { ClashNotice } from "@/components/field/ClashNotice";
+import { JOB_SORT_LABELS, displayStatus, filterTechnicianJobs, type DisplayStatus, type JobSort } from "@/data/store";
 import { useTechnician } from "@/state/technician";
 
 export const Route = createFileRoute("/")({
@@ -44,8 +46,9 @@ function TodayScreen() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<DisplayStatus | "all">("all");
   const [jobType, setJobType] = useState("all");
-  const [sort, setSort] = useState<"default" | "project">("default");
+  const [sort, setSort] = useState<JobSort>("default");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [view, setView] = useJobView();
   const now = new Date();
   const myJobs = jobs.filter((j) => isAssigned(j, technicianId));
   const updatedJob = myJobs.find((j) => !j.cancellation && openUpdate(j));
@@ -59,7 +62,7 @@ function TodayScreen() {
   const activeFilterCount = [status !== "all", jobType !== "all", sort !== "default"].filter(Boolean).length;
   const groups = groupJobsForList(filteredJobs, now);
   // Planned for today, including jobs already under way.
-  const todayCount = myJobs.filter((j) => !j.cancellation && j.status !== "done" && j.schedule && isSameDay(new Date(j.schedule.start), now)).length;
+  const todayCount = myJobs.filter((j) => !j.cancellation && j.status !== "done" && j.schedule && coversDay(j.schedule, now)).length;
 
   function resetFilters() {
     setSearch("");
@@ -77,6 +80,13 @@ function TodayScreen() {
     />
   );
 
+  const list = (jobs: Job[]) =>
+    view === "table" ? (
+      <JobTable jobs={jobs} statusOf={(job) => displayStatus(job, Boolean(openUpdate(job)))} detailPath="/job/$jobId" />
+    ) : (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{jobs.map(card)}</div>
+    );
+
   return (
     <AppShell
       title="Today"
@@ -92,6 +102,8 @@ function TodayScreen() {
           </p>
         )
       )}
+
+      <ClashNotice pairs={upcomingClashes(myJobs, now)} role="technician" />
 
       <section className="space-y-2" aria-label="Filter jobs">
         <div className="flex items-center gap-2">
@@ -120,6 +132,7 @@ function TodayScreen() {
               <span className="grid size-5 place-items-center rounded-full bg-primary text-xs">{activeFilterCount}</span>
             )}
           </FieldButton>
+          <JobViewToggle view={view} onChange={setView} />
         </div>
         {filtersOpen && (
           <div id="job-filters" className="grid grid-cols-2 gap-2 pt-1 sm:grid-cols-3">
@@ -144,9 +157,13 @@ function TodayScreen() {
             </label>
             <label className="col-span-2 sm:col-span-1">
               <span className="sr-only">Sort</span>
-              <FieldSelect aria-label="Sort" value={sort} onChange={(event) => setSort(event.target.value as "default" | "project")}>
-                <option value="default">By date</option>
-                <option value="project">Project A–Z</option>
+              <FieldSelect aria-label="Sort" value={sort} onChange={(event) => setSort(event.target.value as JobSort)}>
+                <option value="default">By day</option>
+                {(["newest", "oldest", "planned", "project"] as const).map((key) => (
+                  <option key={key} value={key}>
+                    {JOB_SORT_LABELS[key]}
+                  </option>
+                ))}
               </FieldSelect>
             </label>
           </div>
@@ -162,8 +179,8 @@ function TodayScreen() {
         )}
       </section>
 
-      {sort === "project" ? (
-        <JobGroup title="All jobs" icon={Inbox} jobs={filteredJobs} render={card} />
+      {sort !== "default" ? (
+        <JobGroup title={`All jobs · ${JOB_SORT_LABELS[sort].toLocaleLowerCase()}`} icon={Inbox} jobs={filteredJobs} render={list} />
       ) : (
         <>
           <JobGroup
@@ -172,7 +189,7 @@ function TodayScreen() {
             icon={Clock3}
             tone="today"
             jobs={groups.today}
-            render={card}
+            render={list}
             empty={filtersActive ? undefined : "Nothing planned for today."}
           />
           <JobGroup
@@ -181,7 +198,7 @@ function TodayScreen() {
             icon={Play}
             tone="today"
             jobs={groups.inProgress}
-            render={card}
+            render={list}
             empty={filtersActive ? undefined : "No work in progress from other days."}
           />
           <JobGroup
@@ -189,12 +206,12 @@ function TodayScreen() {
             title="Coming up"
             icon={CalendarDays}
             jobs={groups.upcoming}
-            render={card}
+            render={list}
             empty={filtersActive ? undefined : "Nothing planned for the coming days."}
           />
-          <JobGroup title="Not planned yet" icon={Inbox} jobs={groups.unplanned} render={card} />
-          <Collapsible title="Earlier, not finished" jobs={groups.earlier} render={card} attention />
-          <Collapsible title="Completed" jobs={groups.completed} render={card} />
+          <JobGroup title="Not planned yet" icon={Inbox} jobs={groups.unplanned} render={list} />
+          <Collapsible title="Earlier, not finished" jobs={groups.earlier} render={list} attention />
+          <Collapsible title="Completed" jobs={groups.completed} render={list} />
         </>
       )}
       {hydrated && filteredJobs.length === 0 && (
@@ -217,7 +234,8 @@ function JobGroup({
   icon: LucideIcon;
   tone?: "today";
   jobs: Job[];
-  render: (job: Job) => React.ReactNode;
+  /** Draws the group's jobs: as cards or as a table. */
+  render: (jobs: Job[]) => React.ReactNode;
   empty?: string | undefined;
   /** With jobs, the section folds like Earlier / Completed; empty, it keeps showing its message. */
   foldable?: boolean;
@@ -252,7 +270,7 @@ function JobGroup({
           </span>
           <ChevronDown className="size-5 text-muted-foreground transition group-open:rotate-180" aria-hidden />
         </summary>
-        <div className="grid gap-3 border-t border-border p-3 sm:grid-cols-2 xl:grid-cols-3">{jobs.map(render)}</div>
+        <div className="border-t border-border p-3">{render(jobs)}</div>
       </details>
     );
   }
@@ -273,7 +291,7 @@ function JobGroup({
           {empty}
         </p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{jobs.map(render)}</div>
+        render(jobs)
       )}
     </section>
   );
@@ -310,7 +328,8 @@ function Collapsible({
 }: {
   title: string;
   jobs: Job[];
-  render: (job: Job) => React.ReactNode;
+  /** Draws the group's jobs: as cards or as a table. */
+  render: (jobs: Job[]) => React.ReactNode;
   attention?: boolean;
 }) {
   if (jobs.length === 0) return null;
@@ -330,7 +349,7 @@ function Collapsible({
         </span>
         <ChevronDown className="size-5 text-muted-foreground transition group-open:rotate-180" aria-hidden />
       </summary>
-      <div className="grid gap-3 border-t border-border p-3 sm:grid-cols-2 xl:grid-cols-3">{jobs.map(render)}</div>
+      <div className="border-t border-border p-3">{render(jobs)}</div>
     </details>
   );
 }

@@ -1,5 +1,6 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardCheck, Download, FileText, Package } from "lucide-react";
+import { StockLine } from "@/components/field/StockPanel";
 import { useState } from "react";
 import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { CancelNotice } from "@/components/field/CancelNotice";
@@ -117,7 +118,10 @@ function ReadyCheck() {
                   ) : (
                     <ClipboardCheck className="mt-1 size-6 shrink-0 text-muted-foreground" />
                   )}
-                  <p className="min-w-0 flex-1 text-lg font-bold">{item.label}</p>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-lg font-bold">{item.label}</p>
+                    <StockLine item={item} className="mt-0.5 text-sm" />
+                  </div>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   {(["unknown", "available", "missing"] as const).map((option) => (

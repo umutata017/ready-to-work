@@ -30,12 +30,14 @@ import {
 } from "@/components/field/JobSections";
 import { PartsPanel } from "@/components/field/PartsPanel";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
+import { ProblemsPanel } from "@/components/field/ProblemsPanel";
+import { ExtraWorkPanel } from "@/components/field/ExtraWorkPanel";
 import { RemoveJobPanel } from "@/components/field/RemoveJobPanel";
 import { ReadinessBadge, WorkspacePanel } from "@/components/field/WorkspacePanel";
 import { TeamPanel } from "@/components/field/TeamPanel";
 import { jobReadiness } from "@/data/readiness";
-import { crewNames, jobCode, openPartOrders, technicianName, type Job } from "@/data/jobs";
-import { REPORT_STATUS_LABELS, displayStatus, teamReportStatus, formatTime, openEntries, type JobReport } from "@/data/store";
+import { crewNames, extraDaysLabel, jobCode, openPartOrders, technicianName, type Job } from "@/data/jobs";
+import { REPORT_STATUS_LABELS, displayStatus, latestReports, teamReportStatus, formatTime, openEntries, type JobReport } from "@/data/store";
 import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 
@@ -97,7 +99,7 @@ function SupervisorJob() {
         <div className="max-w-3xl">
           <div className="space-y-8">
             {job.technicianIds.map((id) => (
-              <ReportTab key={id} job={job} technicianId={id} report={reports.find((r) => r.technicianId === id)} />
+              <TechnicianReports key={id} job={job} technicianId={id} reports={reports.filter((r) => r.technicianId === id)} />
             ))}
           </div>
         </div>
@@ -131,7 +133,7 @@ function DetailsTab({ job, reports, onShowHistory }: { job: Job; reports: JobRep
               [job.technicianIds.length > 1 ? "Technicians" : "Technician", crewNames(job)],
               ["Job type", job.jobType],
               ["Parts", openOrders ? `${openOrders} open` : "None open"],
-              [job.technicianIds.length > 1 ? "Reports" : "Report", job.technicianIds.length > 1 ? `${reports.filter((r) => r.status !== "draft").length} of ${job.technicianIds.length} in` : reportStatus ? REPORT_STATUS_LABELS[reportStatus] : "Not started"],
+              [job.technicianIds.length > 1 ? "Reports" : "Report", job.technicianIds.length > 1 ? `${latestReports(reports).filter((r) => r.status !== "draft").length} of ${job.technicianIds.length} in` : reportStatus ? REPORT_STATUS_LABELS[reportStatus] : "Not started"],
             ].map(([label, value]) => (
               <div key={label} className="min-w-0 px-5 py-4">
                 <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -161,6 +163,12 @@ function DetailsTab({ job, reports, onShowHistory }: { job: Job; reports: JobRep
             </div>
           )}
         </section>
+        <div className="order-2 empty:hidden">
+          <ExtraWorkPanel job={job} role="supervisor" />
+        </div>
+        <div className="order-2 empty:hidden">
+          <ProblemsPanel job={job} role="supervisor" />
+        </div>
         <div className="order-2">
           <WorkspacePanel job={job} />
         </div>
@@ -217,7 +225,31 @@ function DetailsTab({ job, reports, onShowHistory }: { job: Job; reports: JobRep
   );
 }
 
-function ReportTab({ job, technicianId, report }: { job: Job; technicianId: string; report: JobReport | undefined }) {
+/** All report parts of one technician, latest first (part 2 = back for extra work). */
+function TechnicianReports({ job, technicianId, reports }: { job: Job; technicianId: string; reports: JobReport[] }) {
+  if (reports.length <= 1) return <ReportTab job={job} technicianId={technicianId} report={reports[0]} />;
+  return (
+    <div className="space-y-6">
+      {[...reports]
+        .sort((a, b) => b.part - a.part)
+        .map((report) => (
+          <ReportTab key={report.id} job={job} technicianId={technicianId} report={report} part={report.part} />
+        ))}
+    </div>
+  );
+}
+
+function ReportTab({
+  job,
+  technicianId,
+  report,
+  part,
+}: {
+  job: Job;
+  technicianId: string;
+  report: JobReport | undefined;
+  part?: number | undefined;
+}) {
   return (
     <section className="space-y-3">
       <SectionTitle
@@ -239,6 +271,7 @@ function ReportTab({ job, technicianId, report }: { job: Job; technicianId: stri
         }
       >
         {job.technicianIds.length > 1 ? `Report · ${technicianName(technicianId)}` : `Report · ${jobCode(job)}`}
+        {part ? ` · part ${part}${part > 1 ? " (extra work)" : ""}` : ""}
       </SectionTitle>
       {!report && (
         <p className="rounded-2xl border border-dashed border-border p-4 font-medium text-muted-foreground">
@@ -295,8 +328,12 @@ function ReportTab({ job, technicianId, report }: { job: Job; technicianId: stri
           )}
           {report.followUpNeeded && (
             <div className="bg-change-surface p-5">
-              <p className="text-xs font-semibold text-change-foreground">Follow-up needed</p>
-              <p className="mt-1 font-medium">{report.followUpText || "No details given"}</p>
+              <p className="text-xs font-semibold text-change-foreground">Extra work needed</p>
+              <p className="mt-1 whitespace-pre-wrap font-medium">{report.followUpText || "No details given"}</p>
+              <p className="mt-1 text-sm font-medium text-change-foreground">
+                {extraDaysLabel(report.followUpDays)}
+                {report.followUpNeeds && ` · Who should come: ${report.followUpNeeds}`}
+              </p>
             </div>
           )}
           <div className="flex flex-wrap gap-x-6 gap-y-1 p-5 text-sm text-muted-foreground">

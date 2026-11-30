@@ -1,13 +1,22 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { ArrowLeft, CheckCircle2, Mic, Plus, Save, Send, Square, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, Mic, Plus, Save, Send, Square, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { FieldButton } from "@/components/field/FieldButton";
 import { PhotosPanel } from "@/components/field/PhotosPanel";
-import { FieldLabel, TextArea, TextInput, fieldControlClass } from "@/components/field/inputs";
-import { crewNames, isAssigned, jobCode, REPORT_PROBLEM_TAGS, technicianName, type Job } from "@/data/jobs";
+import { FieldLabel, FieldSelect, TextArea, TextInput, fieldControlClass } from "@/components/field/inputs";
+import {
+  crewNames,
+  extraDaysLabel,
+  isAssigned,
+  jobCode,
+  jobProblems,
+  REPORT_PROBLEM_TAGS,
+  technicianName,
+  type Job,
+} from "@/data/jobs";
 import { formatClock } from "@/data/planning";
-import { reportSubmissionReady, type JobReport, type ReportDraftInput } from "@/data/store";
+import { latestReports, reportSubmissionReady, type JobReport, type ReportDraftInput } from "@/data/store";
 import {
   DICTATION_LANGUAGES,
   appendDictation,
@@ -29,6 +38,17 @@ function currentTime(): string {
   return new Date().toTimeString().slice(0, 5);
 }
 
+function problemsSentDuringJob(job: Job, me: string): ReportDraftInput["problems"] {
+  const byTag = new Map<string, string[]>();
+  for (const problem of [...jobProblems(job)].reverse()) {
+    if (problem.by !== me) continue;
+    const notes = byTag.get(problem.tag) ?? [];
+    if (problem.note) notes.push(problem.note);
+    byTag.set(problem.tag, notes);
+  }
+  return [...byTag].map(([tag, notes]) => (notes.length ? { tag, note: notes.join(" / ") } : { tag }));
+}
+
 /** One report per job; whoever on the team starts it is stored as its writer. */
 function draftForJob(job: Job, report: JobReport | undefined, me: string): ReportDraftInput {
   return {
@@ -36,14 +56,18 @@ function draftForJob(job: Job, report: JobReport | undefined, me: string): Repor
     technicianId: report?.technicianId ?? me,
     notes: report?.notes ?? "",
     nothingToReport: report?.nothingToReport ?? false,
-    problems: report?.problems ?? [],
-    materials:
-      report?.materials ??
-      job.items
-        .filter((item) => item.kind === "material")
-        .map((item) => ({ name: item.label, used: false, isExtra: false })),
+    // Problems already sent during the job are filled in, so they are not typed twice.
+    problems: report?.problems ?? problemsSentDuringJob(job, me),
+    // A new part (back for extra work) starts empty: offer the job's materials again.
+    materials: report?.materials.length
+      ? report.materials
+      : job.items
+          .filter((item) => item.kind === "material")
+          .map((item) => ({ name: item.label, used: false, isExtra: false })),
     followUpNeeded: report?.followUpNeeded ?? false,
     followUpText: report?.followUpText ?? "",
+    followUpDays: report?.followUpDays,
+    followUpNeeds: report?.followUpNeeds ?? "",
     startedAt:
       report?.startedAt ??
       (job.startedAt ? formatClock(new Date(job.startedAt)) : undefined) ??
@@ -77,21 +101,30 @@ function ReportScreen() {
     saveReportDraft,
     submitReport,
     deleteReportPhoto,
+    requestExtraWork,
   } = useTechnician();
   const job = getJob(jobId);
   const report = getReport(jobId);
+  // Back for extra work: my earlier report parts, read-only, newest first.
+  const earlierParts = jobReports(jobId)
+    .filter((r) => r.technicianId === technicianId && report && r.part < report.part)
+    .sort((a, b) => b.part - a.part);
   // Team job: teammates who have not handed in their report yet.
   const teammates = (job?.technicianIds ?? []).filter((id) => id !== technicianId);
   const finished = new Set(
-    jobReports(jobId)
+    latestReports(jobReports(jobId))
       .filter((r) => r.status === "submitted" || r.status === "reviewed")
       .map((r) => r.technicianId),
   );
   const stillWorking = teammates.filter((id) => !finished.has(id));
   // Ticked by default for the last one to finish (and on a one-person job).
   const [completeWholeJob, setCompleteWholeJob] = useState<boolean | null>(null);
-  const completesJob = completeWholeJob ?? stillWorking.length === 0;
-  const [form, setForm] = useState<ReportDraftInput | null>(null);
+  const [formState, setFormState] = useState<ReportDraftInput | null>(null);
+  // With extra work the job stays open, so it cannot complete the whole job.
+  const extraWork = Boolean(formState?.followUpNeeded && extraTasks(formState.followUpText).length);
+  const completesJob = !extraWork && (completeWholeJob ?? stillWorking.length === 0);
+  const form = formState;
+  const setForm = setFormState;
   const [extraMaterial, setExtraMaterial] = useState("");
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [submitConfirm, setSubmitConfirm] = useState(false);
@@ -159,6 +192,13 @@ function ReportScreen() {
     setSaveState("saving");
     try {
       const submitted = await submitReport(form, completesJob);
+      if (extraWork) {
+        await requestExtraWork(form.jobId, {
+          tasks: extraTasks(form.followUpText),
+          extraDays: form.followUpDays,
+          needs: form.followUpNeeds,
+        });
+      }
       setSubmittedReport(submitted);
       setSaveState("saved");
     } catch {
@@ -216,7 +256,19 @@ function ReportScreen() {
         <section className="flex items-center gap-3 rounded-2xl border border-success bg-card p-4" aria-live="polite">
           <CheckCircle2 className="size-6 shrink-0 text-success" />
           <p className="font-bold">
-            {completesJob ? "Report submitted. The whole job is now marked done." : "Report submitted. Your part of the job is done."}
+            {completesJob
+              ? "Report submitted. The whole job is now marked done."
+              : extraWork
+                ? "Report submitted. The supervisor plans the extra work; the job stays open."
+                : "Report submitted. Your part of the job is done."}
+          </p>
+        </section>
+      )}
+      {report && report.part > 1 && !submittedReport && report.status === "draft" && (
+        <section className="rounded-2xl border border-change-border bg-change-surface p-4">
+          <p className="font-bold">Report {report.part}: the extra work</p>
+          <p className="mt-1 text-sm font-medium">
+            You are back on this job for extra work. Your earlier report is below; write here what you did this time.
           </p>
         </section>
       )}
@@ -357,17 +409,69 @@ function ReportScreen() {
               className="size-6 accent-success"
               checked={form.followUpNeeded}
               onChange={(event) =>
-                updateForm((current) => ({ ...current, followUpNeeded: event.target.checked }))
+                updateForm((current) => ({
+                  ...current,
+                  followUpNeeded: event.target.checked,
+                  // Start with "1 extra day" the first time it is ticked.
+                  ...(event.target.checked && !current.followUpNeeded && current.followUpDays === undefined
+                    ? { followUpDays: 1 }
+                    : {}),
+                }))
               }
             />
-            <span className="font-bold">Follow-up needed</span>
+            <span>
+              <span className="block font-bold">Extra work needed</span>
+              <span className="block text-sm font-medium text-muted-foreground">
+                Work that was not planned. The supervisor plans it on this job.
+              </span>
+            </span>
           </label>
           {form.followUpNeeded && (
-            <TextInput
-              value={form.followUpText ?? ""}
-              onChange={(event) => updateForm((current) => ({ ...current, followUpText: event.target.value }))}
-              placeholder="What needs to happen next?"
-            />
+            <div className="space-y-3 rounded-2xl border border-change-border bg-change-surface p-4">
+              <label className="block text-sm font-semibold">
+                What still has to be done? One task per line.
+                <TextArea
+                  className="mt-1 min-h-24"
+                  value={form.followUpText ?? ""}
+                  onChange={(event) => updateForm((current) => ({ ...current, followUpText: event.target.value }))}
+                  placeholder={"e.g. Replace corroded pipe behind the boiler\nConnect the new pump to the board"}
+                />
+              </label>
+              {!readOnly && (
+                <>
+                  <label className="block text-sm font-semibold">
+                    How much extra time?
+                    <FieldSelect
+                      className="mt-1"
+                      value={form.followUpDays === undefined ? "" : String(form.followUpDays)}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        updateForm((current) => ({ ...current, followUpDays: value === "" ? undefined : Number(value) }));
+                      }}
+                    >
+                      <option value="0">Fits in the planned time</option>
+                      <option value="1">1 extra day</option>
+                      <option value="2">2 extra days</option>
+                      <option value="3">3 extra days</option>
+                      <option value="5">About a week</option>
+                      <option value="">Not sure</option>
+                    </FieldSelect>
+                  </label>
+                  <label className="block text-sm font-semibold">
+                    Who should come?
+                    <TextInput
+                      className="mt-1"
+                      value={form.followUpNeeds ?? ""}
+                      onChange={(event) => updateForm((current) => ({ ...current, followUpNeeds: event.target.value }))}
+                      placeholder="e.g. an electrician, or I can do it myself"
+                    />
+                  </label>
+                  <p className="text-sm font-medium text-change-foreground">
+                    Sent to the supervisor with your report. The job stays open for the extra work.
+                  </p>
+                </>
+              )}
+            </div>
           )}
         </section>
 
@@ -436,7 +540,7 @@ function ReportScreen() {
               {saveState === "error" && "Not saved, retry"}
             </span>
           </div>
-          {teammates.length > 0 && (
+          {teammates.length > 0 && !extraWork && (
             <label
               className={`flex cursor-pointer items-start gap-3 rounded-2xl border p-4 ${completesJob ? "border-success bg-card" : "border-border bg-card"}`}
             >
@@ -461,7 +565,74 @@ function ReportScreen() {
           </FieldButton>
         </section>
       )}
+
+      {earlierParts.map((part) => (
+        <EarlierReport key={part.id} report={part} />
+      ))}
     </AppShell>
+  );
+}
+
+/** The extra-work lines a technician typed: one task per line. */
+function extraTasks(text: string | undefined): string[] {
+  return (text ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+}
+
+/** A report part handed in earlier, read-only (shown when back on the job for extra work). */
+function EarlierReport({ report }: { report: JobReport }) {
+  return (
+    <details className="group rounded-2xl border border-border bg-card shadow-card">
+      <summary className="flex min-h-tap cursor-pointer list-none items-center justify-between gap-3 px-4 font-semibold [&::-webkit-details-marker]:hidden">
+        <span>
+          Report {report.part}
+          {report.submittedAt && (
+            <span className="ml-2 text-sm font-medium text-muted-foreground">
+              submitted {new Date(report.submittedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+            </span>
+          )}
+        </span>
+        <ChevronDown className="size-5 text-muted-foreground transition group-open:rotate-180" aria-hidden />
+      </summary>
+      <div className="space-y-3 border-t border-border p-4 text-sm">
+        <div>
+          <p className="text-xs font-medium text-muted-foreground">What was done</p>
+          <p className="mt-1 whitespace-pre-wrap font-medium">{report.notes || "Nothing recorded."}</p>
+        </div>
+        {report.problems.length > 0 && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Problems found</p>
+            <p className="mt-1 font-medium">
+              {report.problems.map((problem) => (problem.note ? `${problem.tag} (${problem.note})` : problem.tag)).join(", ")}
+            </p>
+          </div>
+        )}
+        {report.materials.some((material) => material.used) && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Materials used</p>
+            <p className="mt-1 font-medium">
+              {report.materials.filter((material) => material.used).map((material) => material.name).join(", ")}
+            </p>
+          </div>
+        )}
+        {report.followUpNeeded && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">Extra work asked for</p>
+            <p className="mt-1 whitespace-pre-wrap font-medium">{report.followUpText || "No details given"}</p>
+            <p className="mt-1 text-muted-foreground">
+              {extraDaysLabel(report.followUpDays)}
+              {report.followUpNeeds && ` · Who: ${report.followUpNeeds}`}
+            </p>
+          </div>
+        )}
+        {report.photos.length > 0 && (
+          <div className="grid grid-cols-4 gap-2">
+            {report.photos.map((photo) => (
+              <img key={photo.id} src={photo.url} alt="Report attachment" className="aspect-square rounded-lg object-cover" />
+            ))}
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 

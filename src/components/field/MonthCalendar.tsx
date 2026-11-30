@@ -233,7 +233,12 @@ export function MonthCalendar({
                       )}
                     >
                       {supervisor && <ReadinessMark job={job} status={statusOf(job)} />}
-                      {job.schedule && <span className="tabular-nums">{formatClock(new Date(job.schedule.start))} </span>}
+                      {job.schedule &&
+                        (isSameDay(new Date(job.schedule.start), day) ? (
+                          <span className="tabular-nums">{formatClock(new Date(job.schedule.start))} </span>
+                        ) : (
+                          <span aria-label="continues">↳ </span>
+                        ))}
                       {job.project}
                     </span>
                   ))}
@@ -304,6 +309,7 @@ export function MonthCalendar({
                   detailPath={detailPath}
                   supervisor={supervisor}
                   clashes={overlaps.get(job.id) ?? []}
+                  day={selected}
                 />
               </li>
             ))}

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "@/components/field/AppShell";
 import { FieldButton } from "@/components/field/FieldButton";
 import { TextInput } from "@/components/field/inputs";
-import { formatClock, formatLongDay } from "@/data/planning";
+import { formatClock, formatLongDay, isSameDay } from "@/data/planning";
 import { answerWorkspaceRequest, getWorkspaceRequest, type WorkspaceRequest } from "@/data/store";
 
 export const Route = createFileRoute("/confirm/$code")({
@@ -97,10 +97,13 @@ function ConfirmWorkspace() {
           <p className="flex items-start gap-2 rounded-xl bg-accent p-4 ring-1 ring-inset ring-border">
             <CalendarClock className="mt-0.5 size-5 shrink-0 text-brand-ink" aria-hidden />
             <span>
-              <span className="block font-semibold">{formatLongDay(start)}</span>
+              <span className="block font-semibold">
+                {isSameDay(start, end) ? formatLongDay(start) : `${formatLongDay(start)} – ${formatLongDay(end)}`}
+              </span>
               <span className="text-2xl font-bold tabular-nums">
                 {formatClock(start)} – {formatClock(end)}
               </span>
+              {!isSameDay(start, end) && <span className="block text-sm font-medium text-muted-foreground">Each day</span>}
             </span>
           </p>
         )}

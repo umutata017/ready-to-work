@@ -1,5 +1,6 @@
 import {
   actorName,
+  extraDaysLabel,
   partOrderCode,
   requesterName,
   technicianName,
@@ -31,7 +32,10 @@ export type ActivityIcon =
   | "part"
   | "delivered"
   | "file"
-  | "photo";
+  | "photo"
+  | "problem"
+  | "task"
+  | "extra";
 
 export type ActivityItem = {
   id: string;
@@ -167,6 +171,32 @@ export function buildActivity(job: Job, reports?: JobReport | JobReport[]): Acti
           unseen: entry.notify && !entry.seenAt,
         });
         break;
+      case "problem":
+        items.push({
+          id: entry.id,
+          at: entry.at,
+          title: "Problem reported",
+          detail: entry.field,
+          note: entry.newValue.trim() || undefined,
+          by: actorName(entry.actor) ?? "Technician",
+          tone: "danger",
+          icon: "problem",
+        });
+        break;
+      case "extra-work": {
+        const days = entry.oldValue.trim();
+        items.push({
+          id: entry.id,
+          at: entry.at,
+          title: "Extra work requested",
+          detail: entry.newValue.split("\n").filter(Boolean).join(", "),
+          note: [entry.message?.trim(), extraDaysLabel(days === "" ? undefined : Number(days))].filter(Boolean).join(" · "),
+          by: actorName(entry.actor) ?? "Technician",
+          tone: "attention",
+          icon: "extra",
+        });
+        break;
+      }
       case "cancelled":
         items.push({
           id: entry.id,
@@ -181,7 +211,27 @@ export function buildActivity(job: Job, reports?: JobReport | JobReport[]): Acti
         break;
     }
     // Confirmation of an update is its own event, at the moment it was seen.
-    if (entry.seenAt && entry.kind !== "created") {
+    if (entry.seenAt && entry.kind === "extra-work") {
+      items.push({
+        id: `${entry.id}-seen`,
+        at: entry.seenAt,
+        title: "Extra work planned",
+        detail: entry.newValue.split("\n").filter(Boolean).join(", "),
+        by: SUPERVISOR,
+        tone: "success",
+        icon: "extra",
+      });
+    } else if (entry.seenAt && entry.kind === "problem") {
+      items.push({
+        id: `${entry.id}-seen`,
+        at: entry.seenAt,
+        title: "Problem seen",
+        detail: entry.field,
+        by: SUPERVISOR,
+        tone: "success",
+        icon: "seen",
+      });
+    } else if (entry.seenAt && entry.kind !== "created") {
       items.push({
         id: `${entry.id}-seen`,
         at: entry.seenAt,
@@ -200,8 +250,21 @@ export function buildActivity(job: Job, reports?: JobReport | JobReport[]): Acti
     items.push({
       id: `${report.id}-submitted`,
       at: report.submittedAt,
-      title: teamReports.length > 1 || job.technicianIds.length > 1 ? "Part done, report submitted" : "Report submitted",
-      detail: report.nothingToReport ? "Nothing to report" : report.followUpNeeded ? "Follow-up needed" : undefined,
+      title:
+        report.part > 1
+          ? `Extra work done, report ${report.part} submitted`
+          : new Set(teamReports.map((r) => r.technicianId)).size > 1 || job.technicianIds.length > 1
+            ? "Part done, report submitted"
+            : "Report submitted",
+      detail:
+        [
+          report.nothingToReport ? "Nothing to report" : undefined,
+          report.problems?.length ? `Problems: ${report.problems.map((problem) => problem.tag).join(", ")}` : undefined,
+          report.followUpNeeded ? "Follow-up needed" : undefined,
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined,
+      note: report.notes?.trim() || undefined,
       by: technicianName(report.technicianId),
       tone: "success",
       icon: "report",
@@ -210,6 +273,19 @@ export function buildActivity(job: Job, reports?: JobReport | JobReport[]): Acti
   if (report.reviewedAt) {
     items.push({ id: `${report.id}-reviewed`, at: report.reviewedAt, title: "Report reviewed", detail: teamReports.length > 1 ? technicianName(report.technicianId) : undefined, by: SUPERVISOR, tone: "success", icon: "reviewed" });
   }
+  }
+
+  for (const task of job.tasks) {
+    if (!task.doneAt) continue;
+    items.push({
+      id: `${job.id}-${task.id}-done`,
+      at: task.doneAt,
+      title: "Task done",
+      detail: task.label,
+      by: task.doneBy ? technicianName(task.doneBy) : "Technician",
+      tone: "success",
+      icon: "task",
+    });
   }
 
   // On a team job the whole job is closed separately, by whoever finished last.

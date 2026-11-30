@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { StockLine } from "./StockPanel";
 import {
   AlertTriangle,
   ArrowRight,
@@ -11,12 +12,14 @@ import {
   Navigation,
   Phone,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { SUPERVISOR_PHONE, jobCode, type Job, type UpdateEntry } from "@/data/jobs";
-import { formatClock, formatShortDay, jobTimeslot, relativeDayLabel } from "@/data/planning";
+import { useState, type ReactNode } from "react";
+import { formatActivityTime } from "@/data/activity";
+import { SUPERVISOR_PHONE, jobCode, taskProgress, technicianName, type Job, type UpdateEntry } from "@/data/jobs";
+import { dayOfJob, formatClock, formatShortDay, isMultiDay, jobDayCount, jobTimeslot, relativeDayLabel } from "@/data/planning";
 import { jobStages } from "@/data/progress";
 import type { ReportStatus } from "@/data/store";
 import { cn } from "@/lib/utils";
+import { useTechnician } from "@/state/technician";
 import { WorkspaceLine } from "./WorkspacePanel";
 
 /** The sections of a job screen, shown in the bar. Kept in the URL (?tab=parts) so Back works. */
@@ -40,6 +43,32 @@ export function SectionTitle({ children, aside }: { children: ReactNode; aside?:
  * The job at a glance, in order of what a technician needs:
  * customer, then when (highlighted), then where (with navigation), then the job number.
  */
+/** A job over several days: first and last day, working hours each day, and which day today is. */
+function MultiDaySchedule({ schedule }: { schedule: NonNullable<Job["schedule"]> }) {
+  const start = new Date(schedule.start);
+  const end = new Date(schedule.end);
+  const today = dayOfJob(schedule, new Date());
+  const days = jobDayCount(schedule);
+  return (
+    <>
+      <p className="mt-2 text-sm font-semibold text-muted-foreground">
+        {formatShortDay(start)} – {formatShortDay(end)} · {days} days
+      </p>
+      <p className="text-2xl font-bold tracking-tight tabular-nums">
+        {formatClock(start)} – {formatClock(end)}
+      </p>
+      <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+        Each day
+        {today && (
+          <span className="rounded-md bg-brand-ink px-1.5 py-0.5 font-semibold text-white">
+            Today is day {today} of {days}
+          </span>
+        )}
+      </p>
+    </>
+  );
+}
+
 export function JobInfoCard({ job, showContact = false }: { job: Job; showContact?: boolean }) {
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(job.address)}`;
   const start = job.schedule ? new Date(job.schedule.start) : undefined;
@@ -59,7 +88,9 @@ export function JobInfoCard({ job, showContact = false }: { job: Job; showContac
           <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.06em] text-brand-ink">
             <CalendarClock className="size-3.5" aria-hidden /> Scheduled
           </p>
-          {start && end ? (
+          {start && end && job.schedule && isMultiDay(job.schedule) ? (
+            <MultiDaySchedule schedule={job.schedule} />
+          ) : start && end ? (
             <>
               <p className="mt-2 text-sm font-semibold text-muted-foreground">
                 {dayLabel}
@@ -215,40 +246,124 @@ export function JobProgress({
   );
 }
 
-/** Numbered task list; tasks touched by an unseen update are highlighted. */
-export function TaskList({ job, changed }: { job: Job; changed: Set<string | undefined> }) {
+/**
+ * Numbered task list; tasks touched by an unseen update are highlighted.
+ * The technician ticks tasks off during the work; everyone sees who did which and the progress.
+ */
+export function TaskList({ job, changed, canTick = false }: { job: Job; changed: Set<string | undefined>; canTick?: boolean }) {
+  const { setTaskDone } = useTechnician();
+  const [error, setError] = useState<string | null>(null);
+  const { done, total } = taskProgress(job);
+  const started = job.startedAt !== undefined && typeof job.startedAt === "string";
+
+  async function toggle(taskId: string, next: boolean) {
+    setError(null);
+    try {
+      await setTaskDone(job.id, taskId, next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The task could not be saved.");
+    }
+  }
+
   return (
     <section className="space-y-3">
-      <SectionTitle>Tasks</SectionTitle>
+      <SectionTitle
+        aside={
+          total > 0 && (done > 0 || started) ? (
+            <span className={cn("text-xs font-semibold tabular-nums", done === total ? "text-success" : "text-muted-foreground")}>
+              {done} of {total} done
+            </span>
+          ) : undefined
+        }
+      >
+        Tasks
+      </SectionTitle>
+      {total > 0 && (done > 0 || started) && (
+        <div
+          className="h-1.5 overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label="Tasks done"
+          aria-valuemin={0}
+          aria-valuemax={total}
+          aria-valuenow={done}
+        >
+          <div className="h-full rounded-full bg-success transition-all" style={{ width: `${(done / total) * 100}%` }} />
+        </div>
+      )}
       <ol className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-card">
-        {job.tasks.map((task, i) => (
-          <li
-            key={task.id}
-            className={cn("flex items-center gap-3.5 px-4 py-3.5", changed.has(task.id) && "bg-change-surface")}
-          >
+        {job.tasks.map((task, i) => {
+          const isDone = Boolean(task.doneAt);
+          const marker = (
             <span
               className={cn(
                 "grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums",
-                changed.has(task.id) ? "bg-change-fill text-change-foreground" : "bg-accent text-brand-ink",
+                isDone
+                  ? "bg-success text-success-foreground"
+                  : changed.has(task.id)
+                    ? "bg-change-fill text-change-foreground"
+                    : canTick
+                      ? "bg-card text-brand-ink ring-2 ring-inset ring-input"
+                      : "bg-accent text-brand-ink",
               )}
             >
-              {i + 1}
+              {isDone ? <Check className="size-4" strokeWidth={3} aria-hidden /> : i + 1}
             </span>
-            <span className="min-w-0 break-words font-medium leading-snug">{task.label}</span>
-            {changed.has(task.id) && (
-              <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-change-soft px-2 py-0.5 text-xs font-semibold text-change-foreground">
-                <AlertTriangle className="size-3.5" aria-hidden /> Changed
+          );
+          const body = (
+            <span className="min-w-0 flex-1">
+              <span className={cn("block break-words font-medium leading-snug", isDone && "text-muted-foreground line-through decoration-1")}>
+                {task.label}
               </span>
-            )}
-          </li>
-        ))}
+              {isDone && task.doneAt && (
+                <span className="mt-0.5 block text-xs font-medium text-success">
+                  Done · {technicianName(task.doneBy ?? "")} · {formatActivityTime(task.doneAt)}
+                </span>
+              )}
+            </span>
+          );
+          const changedTag = changed.has(task.id) && (
+            <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-change-soft px-2 py-0.5 text-xs font-semibold text-change-foreground">
+              <AlertTriangle className="size-3.5" aria-hidden /> Changed
+            </span>
+          );
+          return (
+            <li key={task.id} className={cn(changed.has(task.id) && "bg-change-surface")}>
+              {canTick ? (
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={isDone}
+                  onClick={() => void toggle(task.id, !isDone)}
+                  className="flex min-h-tap w-full items-center gap-3.5 px-4 py-3 text-left hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  {marker}
+                  {body}
+                  {changedTag}
+                </button>
+              ) : (
+                <div className="flex items-center gap-3.5 px-4 py-3.5">
+                  {marker}
+                  {body}
+                  {changedTag}
+                </div>
+              )}
+            </li>
+          );
+        })}
         {job.tasks.length === 0 && <li className="px-4 py-3.5 font-medium text-muted-foreground">No tasks listed.</li>}
       </ol>
+      {canTick && done === 0 && total > 0 && (
+        <p className="text-sm font-medium text-muted-foreground">Tap a task when it is done. The supervisor sees it right away.</p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm font-semibold text-cancel-foreground">
+          {error}
+        </p>
+      )}
     </section>
   );
 }
 
-/** What has to be on site, with the ready-check result next to each item. */
 export function RequiredItems({ job, showWorkspace = true }: { job: Job; showWorkspace?: boolean }) {
   return (
     <section className="space-y-3">
@@ -259,6 +374,7 @@ export function RequiredItems({ job, showWorkspace = true }: { job: Job; showWor
             <span className="min-w-0">
               <span className="block break-words font-medium">{item.label}</span>
               <span className="text-xs font-medium capitalize text-muted-foreground">{item.kind}</span>
+              <StockLine item={item} className="mt-1" />
             </span>
             {item.locationStatus === "available" ? (
               <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-success">

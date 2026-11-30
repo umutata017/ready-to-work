@@ -10,7 +10,8 @@ import {
   UserRound,
   type LucideIcon,
 } from "lucide-react";
-import { isAssigned, newDeliveries, openPartOrders, technicianName } from "@/data/jobs";
+import { isAssigned, newDeliveries, openExtraWork, openPartOrders, openProblems, technicianName } from "@/data/jobs";
+import { upcomingClashes } from "@/data/planning";
 import { cn } from "@/lib/utils";
 import { useTechnician } from "@/state/technician";
 import { BrandMark } from "./BrandMark";
@@ -62,7 +63,15 @@ export function useTechnicianNav(): NavItem[] {
   const delivered = newDeliveries(mine, seenDeliveries).length;
   return [
     { key: "today", label: "Today", icon: Home, to: "/", badge: unseenUpdates, badgeTone: "attention" },
-    { key: "planning", label: "Planning", icon: CalendarDays, to: "/planning" },
+    {
+      key: "planning",
+      label: "Planning",
+      icon: CalendarDays,
+      to: "/planning",
+      badge: upcomingClashes(mine).length,
+      badgeTone: "attention",
+      badgeLabel: "planning clashes",
+    },
     {
       key: "parts",
       label: "Parts",
@@ -87,8 +96,24 @@ export function useSupervisorNav(): NavItem[] {
     .filter((order) => order.status === "requested").length;
   const toReview = reports.filter((report) => report.status === "submitted").length;
   return [
-    { key: "jobs", label: "Jobs", icon: Briefcase, to: "/supervisor" },
-    { key: "planning", label: "Planning", icon: CalendarDays, to: "/supervisor/planning" },
+    {
+      key: "jobs",
+      label: "Jobs",
+      icon: Briefcase,
+      to: "/supervisor",
+      badge: openProblems(jobs).length + openExtraWork(jobs).length,
+      badgeTone: "attention",
+      badgeLabel: "new problems or extra work to plan",
+    },
+    {
+      key: "planning",
+      label: "Planning",
+      icon: CalendarDays,
+      to: "/supervisor/planning",
+      badge: upcomingClashes(jobs).length,
+      badgeTone: "attention",
+      badgeLabel: "planning clashes",
+    },
     { key: "parts", label: "Parts", icon: Package, to: "/supervisor/parts", badge: toOrder, badgeTone: "attention" },
     { key: "reports", label: "Reports", icon: ClipboardList, to: "/supervisor/reports", badge: toReview, badgeTone: "attention" },
     { key: "account", label: "Account", icon: UserRound, to: "/supervisor/account" },
