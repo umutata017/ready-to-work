@@ -1,37 +1,82 @@
-# Field Ready
+# AdvantiQ
 
-Build a mobile-first web app prototype called AdvantiQ for technicians in small technical installation companies (heating, electrical, mechanical, welding). Purpose: make sure the technician has the right information before work starts. This is a prototype for user testing, not a production product.
-User: a technician on site using a phone, one-handed, sometimes with gloves and in poor light. No login. Large tap targets, high contrast, short text, one main action per screen.
-Design: no reference image yet, so propose a design yourself. Think of a rugged, professional field tool, not a consumer app. Use a dark neutral base with a strong safety-yellow accent, high contrast, big rounded buttons, and clear status colors (red for changes and missing items, green for ready). Use a clean, bold sans-serif font. Keep layouts simple: one clear primary action per screen, short text, generous spacing for tapping with gloves. Define the colors, fonts and spacing once as theme settings (design tokens) so the whole look can be changed later in one place.
-For now, build ONLY the Job overview screen with hardcoded dummy data (no backend, no Supabase yet): - Project name, customer, address, timeslot - Short list of main tasks - An "Update" section under the tasks, marked in a clearly visible color, showing what changed (old value → new value). The changed item (15 m scissor lift) is highlighted in the task list. - A "Seen" button that confirms the update - Bottom buttons: Route, Checklist, Contact supervisor (not functional yet) Do not add any other screens or features yet. Set up the project so more screens can be added later with a shared style and navigation.
+AdvantiQ is a mobile-first field-work app prototype for technicians and
+supervisors at small technical installation companies. It is for user testing,
+not production use. The shared demo backend has no user authentication and
+contains fictional data only.
 
-## Development
+## Features
 
-Install dependencies and run the app:
+- **Technicians:** today's jobs, planning, readiness checks, tasks, job updates,
+  files and photos, parts requests, work reports, problem notes, and activity.
+- **Supervisors:** job creation and editing, team assignments, planning,
+  readiness and stock tracking, parts, reports, and the job logbook.
+- **Installable app:** a web app manifest and app icons support installation on
+  compatible devices.
+
+## Technology and project conventions
+
+- React, TypeScript, TanStack Start/Router, and Vite.
+- Supabase provides the shared PostgreSQL database, storage, and realtime data.
+- Route screens use the shared field components in `src/components/field`.
+  Theme tokens are defined in `src/styles.css`.
+- Data access and mutations belong in `src/data/store.ts`; shared technician
+  state and realtime handling belong in `src/state/technician.tsx`.
+- Database changes are versioned SQL migrations in `supabase/migrations/`.
+  Screens should use the shared data/state layer rather than querying Supabase
+  directly.
+
+## Run locally
+
+Install dependencies:
 
 ```powershell
 npm install
+```
+
+Create a `.env.local` file in the project root with the Supabase project URL and
+public anon key:
+
+```dotenv
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_ANON_KEY=your-public-anon-key
+```
+
+Get these values from Supabase Project Settings → API. Do not commit
+`.env.local`, service-role keys, database passwords, or other secrets.
+
+Start the development server:
+
+```powershell
 npm run dev
 ```
 
-The app now uses the linked Supabase project `readyness-check`. The original
-schema and seed data are in
-[`supabase/migrations/20261109143000_create_advantiq_demo.sql`](supabase/migrations/20261109143000_create_advantiq_demo.sql).
-The expanded pitch demo data is in
-[`supabase/migrations/20261202160000_pitch_demo_data.sql`](supabase/migrations/20261202160000_pitch_demo_data.sql).
-The supervisor Account screen can reset the shared demo data.
+## Common commands
 
-Create `.env.local` from `.env.example` and fill in the project URL and public
-anon key from Supabase Project Settings → API. Never commit `.env.local`.
+```powershell
+npm run test
+npm run lint
+npm run build
+npm run preview
+```
 
-To apply future migrations:
+## Supabase and demo data
+
+The linked demo project is `readyness-check`
+(`mfalvukmboozmmrbqxwe`). To apply migrations to it:
 
 ```powershell
 npx supabase login
 npx supabase link --project-ref mfalvukmboozmmrbqxwe
+npx supabase migration list --remote
 npx supabase db push --remote --include-all
 ```
 
-This is an unauthenticated, dummy-data prototype. The anonymous RLS policies
-allow the demo devices to read and modify shared data. Do not use real
-customer information until authentication and authorization are added.
+The pitch dataset is defined in
+`supabase/migrations/20261202160000_pitch_demo_data.sql`. The supervisor
+Account screen can reset the shared demo data. Resetting replaces current demo
+changes with the baseline and pitch datasets.
+
+This prototype uses permissive anonymous database access so demo devices share
+the same data. Do not use real customer information or treat the app as
+production-ready until authentication and authorization are implemented.
