@@ -189,7 +189,7 @@ type ItemRow = {
   id: string;
   job_id: string;
   label: string;
-  kind: ItemKind;
+  kind: ItemKind | "personnel"; // "personnel" only in rows from before it was removed
   checked: boolean;
   location_status: string | null;
   position: number;
@@ -434,12 +434,13 @@ function mapJob(
         doneBy: task.done_by ?? undefined,
       })),
     items: items
-      .filter((item) => item.job_id === job.id)
+      // Personnel is no longer a kind of item (rows left from before the equipment/material split).
+      .filter((item) => item.job_id === job.id && item.kind !== "personnel")
       .sort((a, b) => a.position - b.position)
       .map((item) => ({
         id: localChildId(item.id),
         label: item.label,
-        kind: item.kind,
+        kind: item.kind as ItemKind,
         checked: item.checked,
         locationStatus: item.location_status ?? undefined,
       })),

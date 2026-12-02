@@ -4,7 +4,7 @@ import type { ItemKind, RequiredItem } from "./jobs";
 export type InventoryItem = {
   id: string;
   name: string;
-  kind: Exclude<ItemKind, "personnel">;
+  kind: ItemKind;
   location: string; // e.g. "Warehouse A · Rack 3 · Shelf B"
   quantity: number;
   updatedAt: string;
@@ -31,13 +31,12 @@ function normalise(text: string): string {
 
 /**
  * The stock for a job's required item, matched on the name: the same name, or one name
- * contained in the other ("New switchboard 40A" → "Switchboard 40A"). People are not stock.
+ * contained in the other ("New switchboard 40A" → "Switchboard 40A").
  */
 export function stockFor(
   item: Pick<RequiredItem, "label" | "kind">,
   inventory: InventoryItem[],
 ): InventoryItem | undefined {
-  if (item.kind === "personnel") return undefined;
   const label = normalise(item.label);
   if (!label) return undefined;
   const exact = inventory.find((stock) => normalise(stock.name) === label);

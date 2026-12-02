@@ -366,34 +366,50 @@ export function TaskList({ job, changed, canTick = false }: { job: Job; changed:
 }
 
 export function RequiredItems({ job, showWorkspace = true }: { job: Job; showWorkspace?: boolean }) {
+  const lists = [
+    { kind: "equipment", title: "Equipment" },
+    { kind: "material", title: "Material" },
+  ] as const;
   return (
     <section className="space-y-3">
       <SectionTitle>Required items</SectionTitle>
-      <ul className="divide-y divide-border rounded-2xl border border-border bg-card shadow-card">
-        {job.items.map((item) => (
-          <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
-            <span className="min-w-0">
-              <span className="block break-words font-medium">{item.label}</span>
-              <span className="text-xs font-medium capitalize text-muted-foreground">{item.kind}</span>
-              <StockLine item={item} className="mt-1" />
-            </span>
-            {item.locationStatus === "available" ? (
-              <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-success">
-                <CheckCircle2 className="size-4" /> On site
-              </span>
-            ) : item.locationStatus === "missing" ? (
-              <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-change-foreground">
-                <AlertTriangle className="size-4" /> Missing
-              </span>
-            ) : (
-              <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-muted-foreground">
-                <ClipboardCheck className="size-4" /> Not checked
-              </span>
-            )}
-          </li>
-        ))}
-        {job.items.length === 0 && <li className="px-4 py-3 font-medium text-muted-foreground">Nothing listed.</li>}
-      </ul>
+      {job.items.length === 0 && (
+        <p className="rounded-2xl border border-border bg-card px-4 py-3 font-medium text-muted-foreground shadow-card">
+          Nothing listed.
+        </p>
+      )}
+      {lists.map(({ kind, title }) => {
+        const items = job.items.filter((item) => item.kind === kind);
+        if (items.length === 0) return null;
+        return (
+          <div key={kind} className="space-y-1.5">
+            <h3 className="px-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">{title}</h3>
+            <ul className="divide-y divide-border rounded-2xl border border-border bg-card shadow-card">
+              {items.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <span className="min-w-0">
+                    <span className="block break-words font-medium">{item.label}</span>
+                    <StockLine item={item} className="mt-1" />
+                  </span>
+                  {item.locationStatus === "available" ? (
+                    <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-success">
+                      <CheckCircle2 className="size-4" /> On site
+                    </span>
+                  ) : item.locationStatus === "missing" ? (
+                    <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-change-foreground">
+                      <AlertTriangle className="size-4" /> Missing
+                    </span>
+                  ) : (
+                    <span className="flex shrink-0 items-center gap-1 text-sm font-medium text-muted-foreground">
+                      <ClipboardCheck className="size-4" /> Not checked
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
       {showWorkspace && <WorkspaceLine job={job} />}
     </section>
   );

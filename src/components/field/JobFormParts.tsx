@@ -1,16 +1,15 @@
 import { Plus, X } from "lucide-react";
 import type { ItemKind } from "@/data/jobs";
-import { FieldLabel, FieldSelect, TextInput } from "@/components/field/inputs";
+import { FieldLabel, TextInput } from "@/components/field/inputs";
 import { useTechnician } from "@/state/technician";
 import { FieldButton } from "./FieldButton";
 import { StockLine } from "./StockPanel";
 
 export type ItemDraft = { label: string; kind: ItemKind };
 
-const ITEM_KINDS: { value: ItemKind; label: string }[] = [
-  { value: "equipment", label: "Equipment" },
-  { value: "personnel", label: "Personnel" },
-  { value: "material", label: "Material" },
+const ITEM_LISTS: { kind: ItemKind; title: string; placeholder: string; add: string }[] = [
+  { kind: "equipment", title: "Equipment", placeholder: "e.g. 15 m scissor lift", add: "Add equipment" },
+  { kind: "material", title: "Material", placeholder: "e.g. Flue kit 150 mm", add: "Add material" },
 ];
 
 /** Editable list of task lines (add / remove), shared by the new-job and edit-job forms. */
@@ -51,66 +50,64 @@ export function TaskListEditor({ tasks, onChange }: { tasks: string[]; onChange:
   );
 }
 
-/** Editable list of required items (label + kind), shared by the new-job and edit-job forms. */
+/**
+ * Required items as two lists, Equipment and Material, shared by the new-job and edit-job forms.
+ * `items` stays one array (kind decides the list), so saving is unchanged.
+ */
 export function ItemListEditor({ items, onChange }: { items: ItemDraft[]; onChange: (items: ItemDraft[]) => void }) {
   // Suggest what is in the warehouse, so a job's items match the stock (and show where it is).
   const { inventory } = useTechnician();
   return (
-    <div>
-      <FieldLabel>Required items</FieldLabel>
-      <datalist id="stock-names">
-        {inventory.map((stock) => (
-          <option key={stock.id} value={stock.name} />
-        ))}
-      </datalist>
-      <div className="space-y-2">
-        {items.map((item, i) => (
-          <div key={i} className="grid grid-cols-[minmax(0,1fr)_3.75rem] gap-2">
-            <TextInput
-              aria-label={`Item ${i + 1}`}
-              className="col-span-2"
-              value={item.label}
-              placeholder="e.g. 15 m scissor lift"
-              list="stock-names"
-              onChange={(e) => {
-                const label = e.target.value;
-                const stock = inventory.find((s) => s.name === label);
-                onChange(items.map((it, j) => (j === i ? { ...it, label, ...(stock ? { kind: stock.kind } : {}) } : it)));
-              }}
-            />
-            <StockLine item={item} className="col-span-2 -mt-1 px-1" />
-            <FieldSelect
-              aria-label={`Kind for item ${i + 1}`}
-              value={item.kind}
-              onChange={(e) => onChange(items.map((it, j) => (j === i ? { ...it, kind: e.target.value as ItemKind } : it)))}
-              className="px-3"
-            >
-              {ITEM_KINDS.map((k) => (
-                <option key={k.value} value={k.value}>
-                  {k.label}
-                </option>
+    <div className="space-y-4">
+      {ITEM_LISTS.map((list) => {
+        const names = inventory.filter((stock) => stock.kind === list.kind);
+        const rows = items.map((item, index) => ({ item, index })).filter(({ item }) => item.kind === list.kind);
+        return (
+          <div key={list.kind}>
+            <FieldLabel>Required {list.title.toLowerCase()}</FieldLabel>
+            <datalist id={`stock-names-${list.kind}`}>
+              {names.map((stock) => (
+                <option key={stock.id} value={stock.name} />
               ))}
-            </FieldSelect>
-            <FieldButton
-              type="button"
-              aria-label={`Remove item ${i + 1}`}
-              onClick={() => onChange(items.filter((_, j) => j !== i))}
-              variant="tile"
-              className="w-tap p-0"
-            >
-              <X className="size-5" />
-            </FieldButton>
+            </datalist>
+            <div className="space-y-2">
+              {rows.map(({ item, index }, n) => (
+                <div key={index}>
+                  <div className="flex items-center gap-2">
+                    <TextInput
+                      aria-label={`${list.title} ${n + 1}`}
+                      value={item.label}
+                      placeholder={list.placeholder}
+                      list={`stock-names-${list.kind}`}
+                      onChange={(e) =>
+                        onChange(items.map((it, j) => (j === index ? { ...it, label: e.target.value } : it)))
+                      }
+                    />
+                    <FieldButton
+                      type="button"
+                      aria-label={`Remove ${list.title.toLowerCase()} ${n + 1}`}
+                      onClick={() => onChange(items.filter((_, j) => j !== index))}
+                      variant="tile"
+                      className="w-tap shrink-0 p-0"
+                    >
+                      <X className="size-5" />
+                    </FieldButton>
+                  </div>
+                  <StockLine item={item} className="mt-1 px-1" />
+                </div>
+              ))}
+              <FieldButton
+                type="button"
+                variant="tile"
+                onClick={() => onChange([...items, { label: "", kind: list.kind }])}
+                className="min-h-tap flex-row border border-dashed border-border px-4 py-3 text-base"
+              >
+                <Plus className="size-5" /> {list.add}
+              </FieldButton>
+            </div>
           </div>
-        ))}
-        <FieldButton
-          type="button"
-          variant="tile"
-          onClick={() => onChange([...items, { label: "", kind: "equipment" }])}
-          className="min-h-tap flex-row border border-dashed border-border px-4 py-3 text-base"
-        >
-          <Plus className="size-5" /> Add item
-        </FieldButton>
-      </div>
+        );
+      })}
     </div>
   );
 }

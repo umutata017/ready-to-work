@@ -87,7 +87,6 @@ describe("warehouse stock", () => {
     expect(stockFor({ label: "vacuum pump", kind: "equipment" }, inventory)?.name).toBe("Vacuum pump");
     expect(stockFor({ label: "New switchboard 40A", kind: "material" }, inventory)?.name).toBe("Switchboard 40A");
     expect(stockFor({ label: "Pipe insulation 15 mm", kind: "material" }, inventory)?.name).toBe("Pipe insulation 15 mm");
-    expect(stockFor({ label: "2 technicians", kind: "personnel" }, inventory)).toBeUndefined();
     expect(stockFor({ label: "Ladder", kind: "equipment" }, inventory)).toBeUndefined();
   });
 

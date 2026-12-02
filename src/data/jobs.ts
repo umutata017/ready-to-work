@@ -8,7 +8,8 @@ export type Task = {
   doneBy?: string | undefined;
 };
 export type JobStatus = "not-started" | "ready" | "done";
-export type ItemKind = "equipment" | "personnel" | "material";
+/** Required items are either equipment (tools, lifts) or material (parts used up). */
+export type ItemKind = "equipment" | "material";
 export type RequiredItem = {
   id: string;
   label: string;
@@ -384,7 +385,6 @@ export const jobs: Job[] = [
     items: [
       { id: "i1", label: "15 m scissor lift", kind: "equipment" },
       { id: "i2", label: "Flue kit 150 mm", kind: "material" },
-      { id: "i3", label: "2 technicians", kind: "personnel" },
     ],
     workspaceAvailable: true,
     history: [
@@ -430,7 +430,6 @@ export const jobs: Job[] = [
     items: [
       { id: "i1", label: "Wall bracket set", kind: "material" },
       { id: "i2", label: "Vacuum pump", kind: "equipment" },
-      { id: "i3", label: "2 technicians", kind: "personnel" },
     ],
     workspaceAvailable: true,
     history: [

@@ -14,7 +14,6 @@ import { useTechnician } from "@/state/technician";
 
 const kindLabels = {
   equipment: "Equipment",
-  personnel: "Personnel",
   material: "Materials",
 } as const;
 
@@ -24,7 +23,7 @@ export const Route = createFileRoute("/job/$jobId_/ready-check")({
       { title: "Ready check — AdvantiQ" },
       {
         name: "description",
-        content: "Confirm the equipment, personnel, materials and workspace for this job.",
+        content: "Confirm the equipment, materials and workspace for this job.",
       },
     ],
   }),
@@ -129,7 +128,7 @@ function ReadyCheck() {
                     </button>
                   ))}
                 </div>
-                {status === "missing" && item.kind !== "personnel" && !job.cancellation && <QuickOrder job={job} part={item.label} />}
+                {status === "missing" && !job.cancellation && <QuickOrder job={job} part={item.label} />}
               </div>
             );
           })}

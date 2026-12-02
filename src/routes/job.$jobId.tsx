@@ -82,7 +82,8 @@ function JobDetail() {
       title={job.project}
       eyebrow={jobCode(job)}
       nav={{ items, back: { label: "Jobs", to: "/" } }}
-      action={<NextStepBar job={job} hasOpenUpdate={open.length > 0} reportStatus={report?.status} />}
+      // The next-step button (ready check, mark as seen, start work, report…) belongs to the Details tab only.
+      action={tab === "details" ? <NextStepBar job={job} hasOpenUpdate={open.length > 0} reportStatus={report?.status} /> : undefined}
     >
       {job.cancellation && <CancelNotice cancellation={job.cancellation} />}
 

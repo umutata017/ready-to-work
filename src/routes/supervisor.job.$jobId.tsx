@@ -84,7 +84,12 @@ function SupervisorJob() {
       title={job.project}
       eyebrow={jobCode(job)}
       nav={{ items, back: { label: "Jobs", to: "/supervisor" } }}
-      action={<SupervisorAction job={job} report={report} />}
+      // The bottom button belongs to Details; reviewing a report can also be done where it is read.
+      action={
+        tab === "details" || (tab === "report" && report?.status === "submitted") ? (
+          <SupervisorAction job={job} report={report} />
+        ) : undefined
+      }
     >
       {job.cancellation && <CancelNotice cancellation={job.cancellation} />}
       {tab === "details" && <DetailsTab job={job} reports={reports} onShowHistory={() => select("history")} />}
