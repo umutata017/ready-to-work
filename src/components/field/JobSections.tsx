@@ -14,8 +14,24 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { formatActivityTime } from "@/data/activity";
-import { SUPERVISOR_PHONE, jobCode, taskProgress, technicianName, type Job, type UpdateEntry } from "@/data/jobs";
-import { dayOfJob, formatClock, formatShortDay, isMultiDay, jobDayCount, jobTimeslot, relativeDayLabel } from "@/data/planning";
+import {
+  SUPERVISOR_PHONE,
+  jobCategoryLabel,
+  jobCode,
+  taskProgress,
+  technicianName,
+  type Job,
+  type UpdateEntry,
+} from "@/data/jobs";
+import {
+  dayOfJob,
+  formatClock,
+  formatShortDay,
+  isMultiDay,
+  jobDayCount,
+  jobTimeslot,
+  relativeDayLabel,
+} from "@/data/planning";
 import { jobStages } from "@/data/progress";
 import type { ReportStatus } from "@/data/store";
 import { cn } from "@/lib/utils";
@@ -80,6 +96,8 @@ export function JobInfoCard({ job, showContact = false }: { job: Job; showContac
         <div className="min-w-0">
           <p className="text-xs font-medium text-muted-foreground">Customer</p>
           <p className="mt-0.5 break-words text-lg font-semibold leading-snug">{job.customer}</p>
+          <p className="mt-2 text-xs font-medium text-muted-foreground">Work category</p>
+          <p className="mt-0.5 text-sm font-semibold">{jobCategoryLabel(job.jobCategory)}</p>
         </div>
       </div>
 
@@ -119,10 +137,7 @@ export function JobInfoCard({ job, showContact = false }: { job: Job; showContac
           </span>
           <span className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-brand-ink">
             <Navigation className="size-4" aria-hidden /> Navigate
-            <ArrowUpRight
-              className="size-3.5 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-              aria-hidden
-            />
+            <ArrowUpRight className="size-3.5 transition group-hover:-translate-y-0.5 group-hover:translate-x-0.5" aria-hidden />
           </span>
         </a>
       </div>
@@ -147,15 +162,7 @@ export function JobInfoCard({ job, showContact = false }: { job: Job; showContac
  * Done: green with a check. Current: blue. Not started yet: grey.
  * Only finished and current steps link to their screen, so the workflow cannot be skipped.
  */
-export function JobProgress({
-  job,
-  reportStatus,
-  linkSteps,
-}: {
-  job: Job;
-  reportStatus?: ReportStatus | undefined;
-  linkSteps: boolean;
-}) {
+export function JobProgress({ job, reportStatus, linkSteps }: { job: Job; reportStatus?: ReportStatus | undefined; linkSteps: boolean }) {
   const stages = jobStages(job, reportStatus);
   const stateLabel = { done: "Completed", current: "Current step", todo: "Not started" } as const;
   return (
@@ -173,11 +180,7 @@ export function JobProgress({
                   stage.state === "todo" && "bg-muted text-muted-foreground",
                 )}
               >
-                {stage.state === "done" ? (
-                  <Check className="size-[1.125rem]" strokeWidth={3} aria-hidden />
-                ) : (
-                  index + 1
-                )}
+                {stage.state === "done" ? <Check className="size-[1.125rem]" strokeWidth={3} aria-hidden /> : index + 1}
               </span>
               <span
                 className={cn(
@@ -190,11 +193,7 @@ export function JobProgress({
               <span
                 className={cn(
                   "mt-0.5 whitespace-nowrap text-[11px] font-medium sm:text-xs",
-                  stage.state === "done"
-                    ? "text-success"
-                    : stage.state === "current"
-                      ? "text-brand-ink"
-                      : "text-muted-foreground",
+                  stage.state === "done" ? "text-success" : stage.state === "current" ? "text-brand-ink" : "text-muted-foreground",
                 )}
               >
                 {stateLabel[stage.state]}
@@ -311,7 +310,9 @@ export function TaskList({ job, changed, canTick = false }: { job: Job; changed:
           );
           const body = (
             <span className="min-w-0 flex-1">
-              <span className={cn("block break-words font-medium leading-snug", isDone && "text-muted-foreground line-through decoration-1")}>
+              <span
+                className={cn("block break-words font-medium leading-snug", isDone && "text-muted-foreground line-through decoration-1")}
+              >
                 {task.label}
               </span>
               {isDone && task.doneAt && (

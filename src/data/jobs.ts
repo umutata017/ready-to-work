@@ -17,16 +17,7 @@ export type RequiredItem = {
   locationStatus?: string | undefined;
 };
 export type UpdateKind =
-  | "created"
-  | "assigned"
-  | "reassigned"
-  | "edited"
-  | "ready"
-  | "started"
-  | "cancelled"
-  | "workspace"
-  | "problem"
-  | "extra-work";
+  "created" | "assigned" | "reassigned" | "edited" | "ready" | "started" | "cancelled" | "workspace" | "problem" | "extra-work";
 export type CancelReason = "resident" | "supervisor";
 export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
   resident: "Cancelled by resident",
@@ -131,6 +122,7 @@ export type Job = {
   timeslot: string; // readable label; use jobTimeslot() to display, it prefers `schedule`
   schedule?: JobSchedule | undefined; // missing until the schedule migration is applied
   jobType: string;
+  jobCategory?: JobCategory | undefined;
   status: JobStatus;
   tasks: Task[];
   items: RequiredItem[];
@@ -173,10 +165,7 @@ export function openPartOrders(job: Pick<Job, "parts">): PartOrder[] {
  * Delivered parts the technician has not looked at yet, oldest delivery first.
  * Only for jobs that are still open; `seenHere` holds ids seen on this device.
  */
-export function newDeliveries(
-  jobs: Job[],
-  seenHere: ReadonlySet<string> = new Set(),
-): { job: Job; order: PartOrder }[] {
+export function newDeliveries(jobs: Job[], seenHere: ReadonlySet<string> = new Set()): { job: Job; order: PartOrder }[] {
   return jobs
     .filter((job) => !job.cancellation && job.status !== "done")
     .flatMap((job) => (job.parts ?? []).map((order) => ({ job, order })))
@@ -205,6 +194,28 @@ export function actorName(actor: string | undefined): string | undefined {
 export const SUPERVISOR_PHONE = "+31612345678";
 
 export const JOB_TYPES = ["Heating", "Electrical", "Mechanical", "Welding"] as const;
+/** Provisional demo-company categories, not a universal trade taxonomy. */
+export const JOB_CATEGORIES = [
+  { value: "boiler_work", label: "Boiler work" },
+  { value: "heat_pump", label: "Heat pump work" },
+  { value: "distribution_board", label: "Distribution board work" },
+  { value: "ev_charging", label: "EV charging" },
+  { value: "emergency_lighting", label: "Emergency lighting" },
+  { value: "ventilation", label: "Ventilation work" },
+  { value: "kitchen_extraction", label: "Kitchen extraction" },
+  { value: "welding", label: "Welding and metalwork" },
+  { value: "other", label: "Other / not listed" },
+] as const;
+export type JobCategory = (typeof JOB_CATEGORIES)[number]["value"];
+
+export function isJobCategory(value: unknown): value is JobCategory {
+  return JOB_CATEGORIES.some((category) => category.value === value);
+}
+
+export function jobCategoryLabel(category?: JobCategory): string {
+  return JOB_CATEGORIES.find((option) => option.value === category)?.label ?? "Uncategorised";
+}
+
 export const REPORT_PROBLEM_TAGS = [
   "Wrong specification",
   "Missing equipment",
@@ -275,7 +286,10 @@ export function jobExtraWork(job: Pick<Job, "history">): ExtraWorkRequest[] {
       return {
         id: entry.id,
         at: entry.at,
-        tasks: entry.newValue.split("\n").map((task) => task.trim()).filter(Boolean),
+        tasks: entry.newValue
+          .split("\n")
+          .map((task) => task.trim())
+          .filter(Boolean),
         extraDays: days !== undefined && Number.isFinite(days) ? days : undefined,
         needs: entry.message?.trim() || undefined,
         by: entry.actor ?? "",

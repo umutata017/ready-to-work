@@ -1,6 +1,7 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ClipboardCheck, Download, FileText, Package } from "lucide-react";
 import { StockLine } from "@/components/field/StockPanel";
+import { SimilarJobWarnings } from "@/components/field/SimilarJobWarnings";
 import { useState } from "react";
 import { AppShell, headerBackClass } from "@/components/field/AppShell";
 import { CancelNotice } from "@/components/field/CancelNotice";
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/job/$jobId_/ready-check")({
 
 function ReadyCheck() {
   const { jobId } = Route.useParams();
-  const { getJob, hydrated, updateRequiredItem, setWorkspace, markJobReady, confirmDocument } = useTechnician();
+  const { getJob, jobs, reports, hydrated, updateRequiredItem, setWorkspace, markJobReady, confirmDocument } = useTechnician();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const job = getJob(jobId);
@@ -58,9 +59,7 @@ function ReadyCheck() {
     try {
       await action();
     } catch (saveError) {
-      setError(
-        saveError instanceof Error ? saveError.message : "The ready check could not be saved.",
-      );
+      setError(saveError instanceof Error ? saveError.message : "The ready check could not be saved.");
     } finally {
       setSaving(false);
     }
@@ -86,25 +85,19 @@ function ReadyCheck() {
           <ClipboardCheck className="size-7 text-foreground" />
           <div>
             <p className="font-display text-xl">{job.project}</p>
-            <p className="text-sm font-medium text-muted-foreground">
-              Confirm everything before starting
-            </p>
+            <p className="text-sm font-medium text-muted-foreground">Confirm everything before starting</p>
           </div>
         </div>
       </section>
 
+      {!job.cancellation && job.status !== "done" && !job.startedAt && <SimilarJobWarnings job={job} jobs={jobs} reports={reports} />}
+
       {groupedItems.map((group) => (
         <section key={group.kind} className="space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-            {group.label}
-          </h2>
+          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">{group.label}</h2>
           {group.items.map((item) => {
             const status: ReadyCheckStatus =
-              item.locationStatus === "available"
-                ? "available"
-                : item.locationStatus === "missing"
-                  ? "missing"
-                  : "unknown";
+              item.locationStatus === "available" ? "available" : item.locationStatus === "missing" ? "missing" : "unknown";
             return (
               <div
                 key={item.id}
@@ -132,17 +125,11 @@ function ReadyCheck() {
                       onClick={() => void save(() => updateRequiredItem(job.id, item.id, option))}
                       className={`min-h-tap rounded-2xl px-2 text-sm font-bold ${status === option ? (option === "available" ? "bg-success text-success-foreground" : option === "missing" ? "bg-change text-change-foreground" : "bg-secondary text-secondary-foreground") : "bg-muted text-muted-foreground"}`}
                     >
-                      {option === "unknown"
-                        ? "Not checked"
-                        : option === "available"
-                          ? "On site"
-                          : "Missing"}
+                      {option === "unknown" ? "Not checked" : option === "available" ? "On site" : "Missing"}
                     </button>
                   ))}
                 </div>
-                {status === "missing" && item.kind !== "personnel" && !job.cancellation && (
-                  <QuickOrder job={job} part={item.label} />
-                )}
+                {status === "missing" && item.kind !== "personnel" && !job.cancellation && <QuickOrder job={job} part={item.label} />}
               </div>
             );
           })}
@@ -173,9 +160,7 @@ function ReadyCheck() {
                     <p className="text-sm font-semibold text-change-foreground">
                       Outdated, don’t use: {replaced.map((r) => r.document.title).join(", ")}
                     </p>
-                    {doc.document.changeNote && (
-                      <p className="text-sm font-medium text-muted-foreground">“{doc.document.changeNote}”</p>
-                    )}
+                    {doc.document.changeNote && <p className="text-sm font-medium text-muted-foreground">“{doc.document.changeNote}”</p>}
                   </div>
                 </div>
                 <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-2">
@@ -241,9 +226,7 @@ function ReadyCheck() {
         <FieldButton
           className="mt-4"
           variant={summary.ready ? "success" : "change"}
-          disabled={
-            !summary.ready || saving || job.status === "ready" || Boolean(job.cancellation)
-          }
+          disabled={!summary.ready || saving || job.status === "ready" || Boolean(job.cancellation)}
           onClick={() => void save(() => markJobReady(job.id))}
         >
           {job.status === "ready" ? (
@@ -258,10 +241,7 @@ function ReadyCheck() {
         </FieldButton>
       </section>
       {error && (
-        <p
-          role="alert"
-          className="rounded-2xl border border-change bg-change-surface p-4 font-semibold text-change-foreground"
-        >
+        <p role="alert" className="rounded-2xl border border-change bg-change-surface p-4 font-semibold text-change-foreground">
           {error}
         </p>
       )}
@@ -274,9 +254,7 @@ function QuickOrder({ job, part }: { job: Job; part: string }) {
   const { orderPart, technicianId } = useTechnician();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const existing = openPartOrders(job).find(
-    (order) => order.part.trim().toLowerCase() === part.trim().toLowerCase(),
-  );
+  const existing = openPartOrders(job).find((order) => order.part.trim().toLowerCase() === part.trim().toLowerCase());
 
   if (existing) {
     return (

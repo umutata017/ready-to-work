@@ -18,6 +18,7 @@ import { Route as ConfirmCodeRouteImport } from './routes/confirm.$code'
 import { Route as JobJobIdRouteImport } from './routes/job.$jobId'
 import { Route as SupervisorIndexRouteImport } from './routes/supervisor.index'
 import { Route as SupervisorAccountRouteImport } from './routes/supervisor.account'
+import { Route as SupervisorInsightsRouteImport } from './routes/supervisor.insights'
 import { Route as SupervisorLogbookRouteImport } from './routes/supervisor.logbook'
 import { Route as SupervisorNewRouteImport } from './routes/supervisor.new'
 import { Route as SupervisorPartsRouteImport } from './routes/supervisor.parts'
@@ -71,6 +72,11 @@ const SupervisorIndexRoute = SupervisorIndexRouteImport.update({
 const SupervisorAccountRoute = SupervisorAccountRouteImport.update({
   id: '/supervisor/account',
   path: '/supervisor/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupervisorInsightsRoute = SupervisorInsightsRouteImport.update({
+  id: '/supervisor/insights',
+  path: '/supervisor/insights',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SupervisorLogbookRoute = SupervisorLogbookRouteImport.update({
@@ -128,6 +134,7 @@ export interface FileRoutesByFullPath {
   '/confirm/$code': typeof ConfirmCodeRoute
   '/job/$jobId': typeof JobJobIdRoute
   '/supervisor/account': typeof SupervisorAccountRoute
+  '/supervisor/insights': typeof SupervisorInsightsRoute
   '/supervisor/logbook': typeof SupervisorLogbookRoute
   '/supervisor/new': typeof SupervisorNewRoute
   '/supervisor/parts': typeof SupervisorPartsRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByTo {
   '/confirm/$code': typeof ConfirmCodeRoute
   '/job/$jobId': typeof JobJobIdRoute
   '/supervisor/account': typeof SupervisorAccountRoute
+  '/supervisor/insights': typeof SupervisorInsightsRoute
   '/supervisor/logbook': typeof SupervisorLogbookRoute
   '/supervisor/new': typeof SupervisorNewRoute
   '/supervisor/parts': typeof SupervisorPartsRoute
@@ -169,6 +177,7 @@ export interface FileRoutesById {
   '/confirm/$code': typeof ConfirmCodeRoute
   '/job/$jobId': typeof JobJobIdRoute
   '/supervisor/account': typeof SupervisorAccountRoute
+  '/supervisor/insights': typeof SupervisorInsightsRoute
   '/supervisor/logbook': typeof SupervisorLogbookRoute
   '/supervisor/new': typeof SupervisorNewRoute
   '/supervisor/parts': typeof SupervisorPartsRoute
@@ -191,6 +200,7 @@ export interface FileRouteTypes {
     | '/confirm/$code'
     | '/job/$jobId'
     | '/supervisor/account'
+    | '/supervisor/insights'
     | '/supervisor/logbook'
     | '/supervisor/new'
     | '/supervisor/parts'
@@ -211,6 +221,7 @@ export interface FileRouteTypes {
     | '/confirm/$code'
     | '/job/$jobId'
     | '/supervisor/account'
+    | '/supervisor/insights'
     | '/supervisor/logbook'
     | '/supervisor/new'
     | '/supervisor/parts'
@@ -231,6 +242,7 @@ export interface FileRouteTypes {
     | '/confirm/$code'
     | '/job/$jobId'
     | '/supervisor/account'
+    | '/supervisor/insights'
     | '/supervisor/logbook'
     | '/supervisor/new'
     | '/supervisor/parts'
@@ -252,6 +264,7 @@ export interface RootRouteChildren {
   ConfirmCodeRoute: typeof ConfirmCodeRoute
   JobJobIdRoute: typeof JobJobIdRoute
   SupervisorAccountRoute: typeof SupervisorAccountRoute
+  SupervisorInsightsRoute: typeof SupervisorInsightsRoute
   SupervisorLogbookRoute: typeof SupervisorLogbookRoute
   SupervisorNewRoute: typeof SupervisorNewRoute
   SupervisorPartsRoute: typeof SupervisorPartsRoute
@@ -329,6 +342,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SupervisorAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/supervisor/insights': {
+      id: '/supervisor/insights'
+      path: '/supervisor/insights'
+      fullPath: '/supervisor/insights'
+      preLoaderRoute: typeof SupervisorInsightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/supervisor/logbook': {
       id: '/supervisor/logbook'
       path: '/supervisor/logbook'
@@ -404,6 +424,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConfirmCodeRoute: ConfirmCodeRoute,
   JobJobIdRoute: JobJobIdRoute,
   SupervisorAccountRoute: SupervisorAccountRoute,
+  SupervisorInsightsRoute: SupervisorInsightsRoute,
   SupervisorLogbookRoute: SupervisorLogbookRoute,
   SupervisorNewRoute: SupervisorNewRoute,
   SupervisorPartsRoute: SupervisorPartsRoute,

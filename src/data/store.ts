@@ -4,11 +4,13 @@ import { unconfirmedDocuments } from "./documents";
 import type { InventoryItem } from "./inventory";
 import {
   CANCEL_REASON_LABELS,
+  isJobCategory,
   WORKSPACE_STATE_LABELS,
   jobCode,
   partOrderCode,
   technicianName,
   type CancelReason,
+  type JobCategory,
   type ItemKind,
   type Job,
   type JobFile,
@@ -127,11 +129,7 @@ export function sortJobs(jobs: Job[], sort: JobSort): Job[] {
   });
 }
 
-export function filterTechnicianJobs(
-  jobs: Job[],
-  hasOpenUpdate: (job: Job) => boolean,
-  filters: TechnicianJobFilters,
-): Job[] {
+export function filterTechnicianJobs(jobs: Job[], hasOpenUpdate: (job: Job) => boolean, filters: TechnicianJobFilters): Job[] {
   const search = filters.search?.trim().toLocaleLowerCase() ?? "";
   const status = filters.status ?? "all";
   const jobType = filters.jobType ?? "all";
@@ -158,6 +156,7 @@ type JobRow = {
   address: string;
   timeslot: string;
   job_type: string;
+  job_category?: string | null;
   status: Job["status"];
   workspace_available: boolean;
   job_year?: number | null;
@@ -329,9 +328,7 @@ function mapJobFile(row: JobFileRow): JobFile {
 
 /** True when Supabase says a table does not exist yet (its migration has not been run). */
 function isMissingTable(error: { code?: string; message: string } | null): boolean {
-  return Boolean(
-    error && (error.code === "42P01" || error.code === "PGRST205" || /could not find the table/i.test(error.message)),
-  );
+  return Boolean(error && (error.code === "42P01" || error.code === "PGRST205" || /could not find the table/i.test(error.message)));
 }
 
 function throwIfError(error: { message: string } | null): void {
@@ -362,9 +359,7 @@ function createPhotoStorageId(): string {
     const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random()
-    .toString(36)
-    .slice(2)}`;
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
 function localChildId(databaseId: string): string {
@@ -426,6 +421,7 @@ function mapJob(
           }
         : undefined,
     jobType: job.job_type,
+    jobCategory: isJobCategory(job.job_category) ? job.job_category : undefined,
     status: job.status,
     startedAt: "started_at" in job ? (job.started_at ? new Date(job.started_at).toISOString() : null) : undefined,
     tasks: tasks
@@ -457,9 +453,7 @@ function mapJob(
         }
       : undefined,
     siteContact:
-      "site_contact_name" in job
-        ? { name: job.site_contact_name ?? undefined, phone: job.site_contact_phone ?? undefined }
-        : undefined,
+      "site_contact_name" in job ? { name: job.site_contact_name ?? undefined, phone: job.site_contact_phone ?? undefined } : undefined,
     confirmCode: job.confirm_code ?? undefined,
     parts: parts
       .filter((order) => order.job_id === job.id)
@@ -497,15 +491,14 @@ function mapJob(
 }
 
 export async function getJobs(): Promise<Job[]> {
-  const [jobsResult, tasksResult, itemsResult, updatesResult, partsResult, filesResult] =
-    await Promise.all([
-      supabase.from("jobs").select("*"),
-      supabase.from("job_tasks").select("*"),
-      supabase.from("required_items").select("*"),
-      supabase.from("job_updates").select("*"),
-      supabase.from("part_orders").select("*"),
-      supabase.from("job_files").select("*"),
-    ]);
+  const [jobsResult, tasksResult, itemsResult, updatesResult, partsResult, filesResult] = await Promise.all([
+    supabase.from("jobs").select("*"),
+    supabase.from("job_tasks").select("*"),
+    supabase.from("required_items").select("*"),
+    supabase.from("job_updates").select("*"),
+    supabase.from("part_orders").select("*"),
+    supabase.from("job_files").select("*"),
+  ]);
   throwIfError(jobsResult.error);
   throwIfError(tasksResult.error);
   throwIfError(itemsResult.error);
@@ -592,9 +585,7 @@ export async function getReports(): Promise<JobReport[]> {
   const photoUrls = new Map<string, string>();
   await Promise.all(
     photoRows.map(async (photo) => {
-      const { data, error } = await supabase.storage
-        .from(REPORT_PHOTO_BUCKET)
-        .createSignedUrl(photo.storage_path, 3600);
+      const { data, error } = await supabase.storage.from(REPORT_PHOTO_BUCKET).createSignedUrl(photo.storage_path, 3600);
       throwIfError(error);
       if (!data?.signedUrl) throw new Error(`Photo ${photo.id} did not return a signed URL.`);
       photoUrls.set(photo.id, data.signedUrl);
@@ -626,9 +617,7 @@ export function latestReports(reports: JobReport[]): JobReport[] {
 
 /** A technician's own report on a job: their latest part (each technician on a team writes their own). */
 export async function getReportForJob(jobId: string, technicianId: string): Promise<JobReport | undefined> {
-  return latestReports(
-    (await getReports()).filter((report) => report.jobId === jobId && report.technicianId === technicianId),
-  )[0];
+  return latestReports((await getReports()).filter((report) => report.jobId === jobId && report.technicianId === technicianId))[0];
 }
 
 /**
@@ -678,7 +667,11 @@ function reportRows(input: ReportDraftInput, reportId: string) {
   return {
     problems: input.problems
       .filter((problem) => problem.tag.trim())
-      .map((problem) => ({ report_id: reportId, tag: problem.tag.trim(), note: problem.note?.trim() || null })),
+      .map((problem) => ({
+        report_id: reportId,
+        tag: problem.tag.trim(),
+        note: problem.note?.trim() || null,
+      })),
     materials: input.materials
       .filter((material) => material.name.trim())
       .map((material, position) => ({
@@ -721,15 +714,27 @@ export async function saveReportDraft(input: ReportDraftInput): Promise<JobRepor
     ({ data: reportRow, error: reportError } = await write(rest));
   }
   if (reportError && (reportError as { code?: string }).code === UNIQUE_VIOLATION) {
-    throw new Error(
-      "A teammate already started the report for this job. Run the job-crew migration so everyone can write their own.",
-    );
+    throw new Error("A teammate already started the report for this job. Run the job-crew migration so everyone can write their own.");
   }
   throwIfError(reportError);
   if (!reportRow) throw new Error("The report draft was not returned by Supabase.");
   const rows = reportRows(input, (reportRow as ReportRow).id);
-  throwIfError((await supabase.from("report_problems").delete().eq("report_id", (reportRow as ReportRow).id)).error);
-  throwIfError((await supabase.from("report_materials").delete().eq("report_id", (reportRow as ReportRow).id)).error);
+  throwIfError(
+    (
+      await supabase
+        .from("report_problems")
+        .delete()
+        .eq("report_id", (reportRow as ReportRow).id)
+    ).error,
+  );
+  throwIfError(
+    (
+      await supabase
+        .from("report_materials")
+        .delete()
+        .eq("report_id", (reportRow as ReportRow).id)
+    ).error,
+  );
   if (rows.problems.length) throwIfError((await supabase.from("report_problems").insert(rows.problems)).error);
   if (rows.materials.length) throwIfError((await supabase.from("report_materials").insert(rows.materials)).error);
   const saved = await getReportForJob(input.jobId, input.technicianId);
@@ -739,10 +744,7 @@ export async function saveReportDraft(input: ReportDraftInput): Promise<JobRepor
 
 /** Marks the whole job done (by the technician who finishes last). */
 export async function completeJob(jobId: string, technicianId: string, at = new Date().toISOString()): Promise<void> {
-  let { error } = await supabase
-    .from("jobs")
-    .update({ status: "done", completed_by: technicianId, completed_at: at })
-    .eq("id", jobId);
+  let { error } = await supabase.from("jobs").update({ status: "done", completed_by: technicianId, completed_at: at }).eq("id", jobId);
   if (isMissingColumn(error, "completed_by") || isMissingColumn(error, "completed_at")) {
     ({ error } = await supabase.from("jobs").update({ status: "done" }).eq("id", jobId));
   }
@@ -800,11 +802,7 @@ async function resizeReportPhoto(file: File): Promise<Blob> {
     if (!context) throw new Error("The browser could not prepare the selected image.");
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("The selected image could not be resized."))),
-        "image/jpeg",
-        0.82,
-      );
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("The selected image could not be resized."))), "image/jpeg", 0.82);
     });
   } finally {
     URL.revokeObjectURL(sourceUrl);
@@ -812,11 +810,7 @@ async function resizeReportPhoto(file: File): Promise<Blob> {
 }
 
 export async function uploadReportPhoto(reportId: string, file: File): Promise<ReportPhoto> {
-  const { data: report, error: reportError } = await supabase
-    .from("reports")
-    .select("status")
-    .eq("id", reportId)
-    .single();
+  const { data: report, error: reportError } = await supabase.from("reports").select("status").eq("id", reportId).single();
   throwIfError(reportError);
   if (report?.status !== "draft") throw new Error("Photos can only be added to a draft report.");
 
@@ -851,9 +845,7 @@ export async function uploadReportPhoto(reportId: string, file: File): Promise<R
     }
     throw new Error(photoError.message);
   }
-  const { data: signed, error: signedError } = await supabase.storage
-    .from(REPORT_PHOTO_BUCKET)
-    .createSignedUrl(storagePath, 3600);
+  const { data: signed, error: signedError } = await supabase.storage.from(REPORT_PHOTO_BUCKET).createSignedUrl(storagePath, 3600);
   throwIfError(signedError);
   if (!signed?.signedUrl) throw new Error("The uploaded photo did not return a signed URL.");
   const saved = photoRow as ReportPhotoRow;
@@ -866,11 +858,7 @@ export async function uploadReportPhoto(reportId: string, file: File): Promise<R
 }
 
 export async function deleteReportPhoto(photoId: string): Promise<void> {
-  const { data: photo, error: photoError } = await supabase
-    .from("report_photos")
-    .select("storage_path")
-    .eq("id", photoId)
-    .single();
+  const { data: photo, error: photoError } = await supabase.from("report_photos").select("storage_path").eq("id", photoId).single();
   throwIfError(photoError);
   if (!photo) throw new Error("The report photo could not be found.");
   const storagePath = (photo as { storage_path: string }).storage_path;
@@ -880,9 +868,7 @@ export async function deleteReportPhoto(photoId: string): Promise<void> {
 
 /** Empties a Storage bucket (files at the top level and one folder deep). */
 async function removeAllObjects(bucket: string): Promise<void> {
-  const { data: entries, error: listError } = await supabase.storage
-    .from(bucket)
-    .list("", { limit: 1000 });
+  const { data: entries, error: listError } = await supabase.storage.from(bucket).list("", { limit: 1000 });
   if (listError && /bucket not found/i.test(listError.message)) return; // migration not run yet
   throwIfError(listError);
 
@@ -893,9 +879,7 @@ async function removeAllObjects(bucket: string): Promise<void> {
       continue;
     }
 
-    const { data: nestedEntries, error: nestedListError } = await supabase.storage
-      .from(bucket)
-      .list(entry.name, { limit: 1000 });
+    const { data: nestedEntries, error: nestedListError } = await supabase.storage.from(bucket).list(entry.name, { limit: 1000 });
     throwIfError(nestedListError);
     for (const nestedEntry of nestedEntries ?? []) {
       if (nestedEntry.id) paths.push(`${entry.name}/${nestedEntry.name}`);
@@ -934,12 +918,7 @@ export function matchesJobSearch(job: Job, query: string): boolean {
   } else {
     // Year and number written separately: "26-42", "J26 0042", "j26/42".
     const parts = q.match(/^j?\s*(\d{2})\s*[-/\s]\s*(\d+)$/);
-    if (
-      parts &&
-      job.number &&
-      job.number.year % 100 === Number(parts[1]) &&
-      job.number.sequence === Number(parts[2])
-    ) {
+    if (parts && job.number && job.number.year % 100 === Number(parts[1]) && job.number.sequence === Number(parts[2])) {
       return true;
     }
     // A full or partly typed code: "J260042", "J26-00".
@@ -951,12 +930,12 @@ export function matchesJobSearch(job: Job, query: string): boolean {
       return (job.parts ?? []).some((order) => compact(partOrderCode(job, order)) === typed);
     }
   }
-  return [job.project, job.customer, job.address, ...(job.parts ?? []).map((o) => o.part)].some((value) =>
-    value.toLowerCase().includes(q),
-  );
+  return [job.project, job.customer, job.address, ...(job.parts ?? []).map((o) => o.part)].some((value) => value.toLowerCase().includes(q));
 }
 
 const UNIQUE_VIOLATION = "23505";
+const WORK_CATEGORY_MIGRATION_ERROR =
+  "Work categories are not set up in the database yet. Run the job-work-categories migration.";
 
 export type NewJobInput = {
   project: string;
@@ -964,6 +943,7 @@ export type NewJobInput = {
   address: string;
   schedule: ScheduleDraft;
   jobType: string;
+  jobCategory: JobCategory;
   /** Everyone on the job, lead first. At least one. */
   technicianIds: string[];
   tasks: string[];
@@ -987,20 +967,14 @@ export type ReadyCheckSummary = {
 
 export function readyCheckSummary(job: Job): ReadyCheckSummary {
   const missingItems = job.items.filter((item) => item.locationStatus === "missing").length;
-  const checkedItems = job.items.filter(
-    (item) => item.checked && item.locationStatus === "available",
-  ).length;
+  const checkedItems = job.items.filter((item) => item.checked && item.locationStatus === "available").length;
   const documentsToConfirm = unconfirmedDocuments(job).length;
   return {
     totalItems: job.items.length,
     checkedItems,
     missingItems,
     unconfirmedDocuments: documentsToConfirm,
-    ready:
-      workspaceState(job) === "free" &&
-      missingItems === 0 &&
-      checkedItems === job.items.length &&
-      documentsToConfirm === 0,
+    ready: workspaceState(job) === "free" && missingItems === 0 && checkedItems === job.items.length && documentsToConfirm === 0,
   };
 }
 
@@ -1010,6 +984,7 @@ export type JobChanges = {
   address?: string;
   schedule?: ScheduleDraft;
   jobType?: string;
+  jobCategory?: JobCategory;
   workspace?: WorkspaceState;
   siteContactName?: string;
   siteContactPhone?: string;
@@ -1022,6 +997,7 @@ const FIELD_LABELS = {
   customer: "Customer",
   address: "Address",
   jobType: "Job type",
+  jobCategory: "Work category",
 } as const;
 
 function yn(value: boolean): string {
@@ -1054,6 +1030,7 @@ export async function createJob(input: NewJobInput, at = new Date().toISOString(
     scheduled_start: schedule.start,
     scheduled_end: schedule.end,
     job_type: input.jobType,
+    job_category: input.jobCategory,
     status: "not-started",
     created_at: at,
     updated_at: at,
@@ -1070,7 +1047,11 @@ export async function createJob(input: NewJobInput, at = new Date().toISOString(
     .single();
   if (isMissingColumn(inserted.error, "technician_ids")) {
     // Before the crew migration: only the lead is stored.
-    inserted = await supabase.from("jobs").insert({ ...base, ...confirmation }).select("id").single();
+    inserted = await supabase
+      .from("jobs")
+      .insert({ ...base, ...confirmation })
+      .select("id")
+      .single();
   }
   if (isMissingColumn(inserted.error, "workspace_state") || isMissingColumn(inserted.error, "site_contact_name")) {
     // Before the workspace-confirmation migration: only the old yes/no.
@@ -1081,6 +1062,7 @@ export async function createJob(input: NewJobInput, at = new Date().toISOString(
       .single();
   }
   const { data: createdRow, error: jobError } = inserted;
+  if (isMissingColumn(jobError, "job_category")) throw new Error(WORK_CATEGORY_MIGRATION_ERROR);
   throwIfError(jobError);
   const id = (createdRow as { id: string } | null)?.id;
   if (!id) throw new Error("Supabase created the job but did not return its unique ID.");
@@ -1159,7 +1141,7 @@ export async function editJob(
       jobChanges.timeslot = formatScheduleAbsolute(next);
     }
   }
-  for (const key of ["project", "customer", "address", "jobType"] as const) {
+  for (const key of ["project", "customer", "address", "jobType", "jobCategory"] as const) {
     const value = changes[key];
     if (value !== undefined && value !== job[key]) {
       entries.push({
@@ -1169,7 +1151,8 @@ export async function editJob(
         old_value: job[key],
         new_value: value,
       });
-      jobChanges[key === "jobType" ? "job_type" : key] = value;
+      const column = key === "jobType" ? "job_type" : key === "jobCategory" ? "job_category" : key;
+      jobChanges[column] = value;
     }
   }
   const oldState = workspaceState(job);
@@ -1246,19 +1229,22 @@ export async function editJob(
       });
     }
   }
-  if (Object.keys(jobChanges).length)
-    throwIfError((await supabase.from("jobs").update(jobChanges).eq("id", id)).error);
+  if (Object.keys(jobChanges).length) {
+    const { error } = await supabase.from("jobs").update(jobChanges).eq("id", id);
+    if (isMissingColumn(error, "job_category")) throw new Error(WORK_CATEGORY_MIGRATION_ERROR);
+    throwIfError(error);
+  }
   if (entries.length) throwIfError((await insertUpdates(entries)).error);
 }
 
 async function replaceTasks(jobId: string, labels: string[]): Promise<void> {
-  const existingResult = await supabase
-    .from("job_tasks")
-    .select("id, position, label")
-    .eq("job_id", jobId)
-    .order("position");
+  const existingResult = await supabase.from("job_tasks").select("id, position, label").eq("job_id", jobId).order("position");
   throwIfError(existingResult.error);
-  const existing = (existingResult.data ?? []) as Array<{ id: string; position: number; label: string }>;
+  const existing = (existingResult.data ?? []) as Array<{
+    id: string;
+    position: number;
+    label: string;
+  }>;
 
   for (let position = 0; position < labels.length; position += 1) {
     const task = existing[position];
@@ -1295,10 +1281,7 @@ async function replaceTasks(jobId: string, labels: string[]): Promise<void> {
   }
 }
 
-async function replaceItems(
-  jobId: string,
-  items: { label: string; kind: ItemKind }[],
-): Promise<void> {
+async function replaceItems(jobId: string, items: { label: string; kind: ItemKind }[]): Promise<void> {
   throwIfError((await supabase.from("required_items").delete().eq("job_id", jobId)).error);
   if (items.length)
     throwIfError(
@@ -1357,20 +1340,10 @@ export async function reassignJob(
 }
 
 /** Supervisor removes a job: it stays visible to the technician, marked cancelled with the reason. */
-export async function cancelJob(
-  id: string,
-  reason: CancelReason,
-  note: string | undefined,
-  at = new Date().toISOString(),
-): Promise<void> {
+export async function cancelJob(id: string, reason: CancelReason, note: string | undefined, at = new Date().toISOString()): Promise<void> {
   const cancelNote = note?.trim() || null;
   throwIfError(
-    (
-      await supabase
-        .from("jobs")
-        .update({ cancel_reason: reason, cancel_note: cancelNote, cancelled_at: at })
-        .eq("id", id)
-    ).error,
+    (await supabase.from("jobs").update({ cancel_reason: reason, cancel_note: cancelNote, cancelled_at: at }).eq("id", id)).error,
   );
   throwIfError(
     (
@@ -1391,11 +1364,7 @@ export async function cancelJob(
   );
 }
 
-export async function markJobUpdatesSeen(
-  id: string,
-  technicianId?: string,
-  at = new Date().toISOString(),
-): Promise<void> {
+export async function markJobUpdatesSeen(id: string, technicianId?: string, at = new Date().toISOString()): Promise<void> {
   const mark = (fields: Record<string, unknown>) =>
     supabase.from("job_updates").update(fields).eq("job_id", id).eq("notify", true).is("seen_at", null);
   let { error } = await mark(technicianId ? { seen_at: at, seen_by: technicianId } : { seen_at: at });
@@ -1403,11 +1372,7 @@ export async function markJobUpdatesSeen(
   throwIfError(error);
 }
 
-export async function updateRequiredItem(
-  jobId: string,
-  itemId: string,
-  status: ReadyCheckStatus,
-): Promise<void> {
+export async function updateRequiredItem(jobId: string, itemId: string, status: ReadyCheckStatus): Promise<void> {
   const databaseId = databaseChildId(jobId, itemId);
   throwIfError(
     (
@@ -1439,13 +1404,23 @@ export async function setWorkspace(
   if (job.workspace === undefined) {
     // Before the workspace-confirmation migration: only the old yes/no, no history.
     throwIfError(
-      (await supabase.from("jobs").update({ workspace_available: state === "free" }).eq("id", jobId)).error,
+      (
+        await supabase
+          .from("jobs")
+          .update({ workspace_available: state === "free" })
+          .eq("id", jobId)
+      ).error,
     );
     return;
   }
   const oldState = job.workspace.state;
   throwIfError(
-    (await supabase.from("jobs").update(workspaceColumns(state, by, at, note)).eq("id", jobId)).error,
+    (
+      await supabase
+        .from("jobs")
+        .update(workspaceColumns(state, by, at, note))
+        .eq("id", jobId)
+    ).error,
   );
   if (oldState === state && !note?.trim()) return;
   const byTechnician = isAssigned(job, by);
@@ -1473,7 +1448,12 @@ export type WorkspaceRequest = {
   customer: string;
   address: string;
   schedule?: { start: string; end: string } | undefined;
-  workspace: { state: WorkspaceState; by?: string | undefined; at?: string | undefined; note?: string | undefined };
+  workspace: {
+    state: WorkspaceState;
+    by?: string | undefined;
+    at?: string | undefined;
+    note?: string | undefined;
+  };
   siteContactName?: string | undefined;
   cancelled: boolean;
 };
@@ -1507,7 +1487,10 @@ export async function getWorkspaceRequest(code: string): Promise<WorkspaceReques
     address: row.address,
     schedule:
       row.scheduled_start && row.scheduled_end
-        ? { start: new Date(row.scheduled_start).toISOString(), end: new Date(row.scheduled_end).toISOString() }
+        ? {
+            start: new Date(row.scheduled_start).toISOString(),
+            end: new Date(row.scheduled_end).toISOString(),
+          }
         : undefined,
     workspace: {
       state: row.workspace_state,
@@ -1522,15 +1505,15 @@ export async function getWorkspaceRequest(code: string): Promise<WorkspaceReques
 
 /** The site contact answers: free or not free, with an optional note. */
 export async function answerWorkspaceRequest(code: string, free: boolean, note?: string): Promise<void> {
-  const { error } = await supabase.rpc("answer_workspace_request", { code, free, note: note?.trim() || null });
+  const { error } = await supabase.rpc("answer_workspace_request", {
+    code,
+    free,
+    note: note?.trim() || null,
+  });
   throwIfError(error);
 }
 
-export async function markJobReady(
-  id: string,
-  technicianId?: string,
-  at = new Date().toISOString(),
-): Promise<void> {
+export async function markJobReady(id: string, technicianId?: string, at = new Date().toISOString()): Promise<void> {
   const job = (await getJobs()).find((candidate) => candidate.id === id);
   if (!job) throw new Error(`Job ${id} was not found.`);
   const summary = readyCheckSummary(job);
@@ -1556,11 +1539,7 @@ export async function markJobReady(
 }
 
 /** Technician taps "Start work" after a passed ready check; records when work began. */
-export async function startJob(
-  id: string,
-  technicianId: string,
-  at = new Date().toISOString(),
-): Promise<void> {
+export async function startJob(id: string, technicianId: string, at = new Date().toISOString()): Promise<void> {
   const { data, error } = await supabase
     .from("jobs")
     .update({ started_at: at })
@@ -1605,11 +1584,7 @@ export function nextPartOrderSeq(job: Pick<Job, "parts">): number {
 }
 
 /** Order a part for a job. Returns the new order's per-job sequence number. */
-export async function createPartOrder(
-  jobId: string,
-  input: NewPartOrderInput,
-  at = new Date().toISOString(),
-): Promise<number> {
+export async function createPartOrder(jobId: string, input: NewPartOrderInput, at = new Date().toISOString()): Promise<number> {
   const part = input.part.trim();
   if (!part) throw new Error("Enter the part you need.");
   if (!Number.isInteger(input.quantity) || input.quantity < 1) {
@@ -1648,20 +1623,14 @@ export const PART_ORDER_NEXT: Record<PartOrderStatus, PartOrderStatus[]> = {
   cancelled: [],
 };
 
-export async function setPartOrderStatus(
-  orderId: string,
-  status: PartOrderStatus,
-  at = new Date().toISOString(),
-): Promise<void> {
+export async function setPartOrderStatus(orderId: string, status: PartOrderStatus, at = new Date().toISOString()): Promise<void> {
   const timestamp = {
     requested: {},
     ordered: { ordered_at: at },
     delivered: { delivered_at: at },
     cancelled: { cancelled_at: at },
   }[status];
-  const allowedFrom = (Object.keys(PART_ORDER_NEXT) as PartOrderStatus[]).filter((from) =>
-    PART_ORDER_NEXT[from].includes(status),
-  );
+  const allowedFrom = (Object.keys(PART_ORDER_NEXT) as PartOrderStatus[]).filter((from) => PART_ORDER_NEXT[from].includes(status));
   const { data, error } = await supabase
     .from("part_orders")
     .update({ status, ...timestamp })
@@ -1677,11 +1646,7 @@ export async function setPartOrderStatus(
  * column yet (part-delivery-seen migration), so the app can remember it on this device instead.
  */
 export async function markDeliverySeen(orderId: string, at = new Date().toISOString()): Promise<boolean> {
-  const { error } = await supabase
-    .from("part_orders")
-    .update({ delivery_seen_at: at })
-    .eq("id", orderId)
-    .is("delivery_seen_at", null);
+  const { error } = await supabase.from("part_orders").update({ delivery_seen_at: at }).eq("id", orderId).is("delivery_seen_at", null);
   if (isMissingColumn(error, "delivery_seen_at")) return false;
   throwIfError(error);
   return true;
@@ -1838,7 +1803,12 @@ export async function updateStock(
   throwIfError(error);
 }
 
-export type NewStockInput = { name: string; kind: InventoryItem["kind"]; location: string; quantity: number };
+export type NewStockInput = {
+  name: string;
+  kind: InventoryItem["kind"];
+  location: string;
+  quantity: number;
+};
 
 export async function addStockItem(input: NewStockInput, at = new Date().toISOString()): Promise<void> {
   const name = input.name.trim();
@@ -2005,11 +1975,7 @@ async function jobCrew(jobId: string): Promise<string[]> {
 }
 
 /** The technician confirms having the new version of a document (or takes it back with null). */
-export async function confirmDocument(
-  fileId: string,
-  technicianId: string | null,
-  at = new Date().toISOString(),
-): Promise<void> {
+export async function confirmDocument(fileId: string, technicianId: string | null, at = new Date().toISOString()): Promise<void> {
   throwIfError(
     (
       await supabase
@@ -2023,9 +1989,7 @@ export async function confirmDocument(
 /** Viewable links for many photos at once (valid for an hour), keyed by storage path. */
 export async function jobPhotoUrls(paths: string[]): Promise<Record<string, string>> {
   if (paths.length === 0) return {};
-  const { data, error } = await supabase.storage
-    .from(JOB_FILES_BUCKET)
-    .createSignedUrls(paths, 60 * 60);
+  const { data, error } = await supabase.storage.from(JOB_FILES_BUCKET).createSignedUrls(paths, 60 * 60);
   throwIfError(error);
   const urls: Record<string, string> = {};
   for (const entry of data ?? []) {
@@ -2042,9 +2006,7 @@ function isDemoFile(storagePath: string): boolean {
 
 export async function jobFileDownloadUrl(file: Pick<JobFile, "storagePath" | "name">): Promise<string> {
   if (isDemoFile(file.storagePath)) return `/${file.storagePath}`;
-  const { data, error } = await supabase.storage
-    .from(JOB_FILES_BUCKET)
-    .createSignedUrl(file.storagePath, 60, { download: file.name });
+  const { data, error } = await supabase.storage.from(JOB_FILES_BUCKET).createSignedUrl(file.storagePath, 60, { download: file.name });
   throwIfError(error);
   if (!data?.signedUrl) throw new Error("The download link could not be created.");
   return data.signedUrl;

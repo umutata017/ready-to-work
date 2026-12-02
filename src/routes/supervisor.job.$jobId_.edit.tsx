@@ -69,14 +69,17 @@ function EditJob() {
             {request.needs && ` · Needs: ${request.needs}`}
           </p>
           <p className="mt-2 text-sm font-medium text-change-foreground">
-            The tasks are added below{request.extraDays ? " and the last day is moved" : ""}. Add the technician who
-            should do it, check the clash warning, then save. Everyone on the job gets the update.
+            The tasks are added below{request.extraDays ? " and the last day is moved" : ""}. Add the technician who should do it, check the
+            clash warning, then save. Everyone on the job gets the update.
           </p>
           {reported.length > 0 && (
             <fieldset className="mt-3 space-y-2">
               <legend className="text-sm font-semibold">Does someone who already finished come back for it?</legend>
               {reported.map((id) => (
-                <label key={id} className="flex min-h-tap cursor-pointer items-center gap-3 rounded-xl bg-card px-4 py-2 ring-1 ring-inset ring-border">
+                <label
+                  key={id}
+                  className="flex min-h-tap cursor-pointer items-center gap-3 rounded-xl bg-card px-4 py-2 ring-1 ring-inset ring-border"
+                >
                   <input
                     type="checkbox"
                     className="size-5 accent-success"
@@ -97,6 +100,7 @@ function EditJob() {
         jobId={job.id}
         initial={{
           ...job,
+          jobCategory: job.jobCategory ?? "other",
           schedule: request ? extendScheduleDraft(schedule, request.extraDays) : schedule,
           tasks: [...job.tasks.map((task) => task.label), ...(request?.tasks ?? [])],
           workspace: workspaceState(job),
@@ -107,7 +111,11 @@ function EditJob() {
           await editJob(jobId, input, options);
           await reassignJob(jobId, input.technicianIds, options);
           if (request) {
-            await planExtraWork(jobId, request.id, back.filter((id) => input.technicianIds.includes(id)));
+            await planExtraWork(
+              jobId,
+              request.id,
+              back.filter((id) => input.technicianIds.includes(id)),
+            );
           }
           await navigate({ to: "/supervisor/job/$jobId", params: { jobId } });
         }}
