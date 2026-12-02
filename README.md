@@ -14,10 +14,12 @@ npm install
 npm run dev
 ```
 
-The app now uses the linked Supabase project `readyness-check`. The schema and
-seed data are in
+The app now uses the linked Supabase project `readyness-check`. The original
+schema and seed data are in
 [`supabase/migrations/20261109143000_create_advantiq_demo.sql`](supabase/migrations/20261109143000_create_advantiq_demo.sql).
-The migration has been applied remotely with the Supabase CLI.
+The expanded pitch demo data is in
+[`supabase/migrations/20261202160000_pitch_demo_data.sql`](supabase/migrations/20261202160000_pitch_demo_data.sql).
+The supervisor Account screen can reset the shared demo data.
 
 Create `.env.local` from `.env.example` and fill in the project URL and public
 anon key from Supabase Project Settings → API. Never commit `.env.local`.
@@ -27,7 +29,7 @@ To apply future migrations:
 ```powershell
 npx supabase login
 npx supabase link --project-ref mfalvukmboozmmrbqxwe
-npx supabase db push --remote
+npx supabase db push --remote --include-all
 ```
 
 This is an unauthenticated, dummy-data prototype. The anonymous RLS policies

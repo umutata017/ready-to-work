@@ -324,6 +324,8 @@ export function canReportProblem(job: Job, technicianId: string): boolean {
 export const technicians: Technician[] = [
   { id: "tech-a", name: "Technician A" },
   { id: "tech-b", name: "Technician B" },
+  { id: "tech-c", name: "Technician C" },
+  { id: "tech-d", name: "Technician D" },
 ];
 
 export function technicianName(id: string): string {
@@ -335,12 +337,12 @@ export function isAssigned(job: Pick<Job, "technicianIds">, technicianId: string
   return job.technicianIds.includes(technicianId);
 }
 
-/** "Technician A" or "Technician A, Technician B". */
+/** Names of everyone assigned to the job. */
 export function crewNames(job: Pick<Job, "technicianIds">): string {
   return job.technicianIds.map(technicianName).join(", ");
 }
 
-/** Short form for tight spaces: "Technician A" or "Technician A +1". */
+/** Compact crew label for tight spaces: lead technician, optionally followed by "+N". */
 export function crewShort(job: Pick<Job, "technicianIds">): string {
   const [lead, ...others] = job.technicianIds;
   const name = lead ? technicianName(lead) : "";
